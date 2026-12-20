@@ -1,0 +1,8 @@
+# Global settings. Set enabled: false (or create a file named STOP in the
+# project root) to halt every job before it starts.
+enabled: true
+mode: free            # free | standard | expanded (expanded needs explicit approval)
+research_only: true   # outreach features stay locked until attorney review is recorded
+database_path: data/agent.sqlite
+reports_dir: reports
+default_market: oahu

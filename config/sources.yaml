@@ -1,0 +1,63 @@
+# Source registry. A collector refuses to run against a source whose
+# approved flag is false. Field mappings marked UNVERIFIED must be confirmed
+# in the Phase 2 data spike before the source is approved.
+sources:
+  oahu_tmk_parcels:
+    name: Oahu TMK parcels (Hawaii Statewide GIS / HOLIS)
+    url: https://files.hawaii.gov/dbedt/op/gis/data/oahtmk.pdf
+    terms: Disclaimer only; no named license. Not a survey.
+    cost_per_call: 0
+    access: manual download (CSV export) into data/raw/oahu/
+    approved: false
+    field_map:
+      tmk: TMK8NUM            # verified in state metadata
+      land_area_sqft: RPA_STATED_AREA
+  holis_assessment:
+    name: Honolulu Real Property Assessment tables (HOLIS open data)
+    url: https://honolulu-cchnl.opendata.arcgis.com/maps/asmtgis-table
+    terms: To verify during data spike
+    cost_per_call: 0
+    access: manual download (CSV export) into data/raw/oahu/
+    approved: false
+    field_map:                # UNVERIFIED placeholder names
+      tmk: TMK
+      property_class: CLASS
+      land_value: LANDVALUE
+      building_value: BLDGVALUE
+      address: SITEADDRESS
+      tenure: TENURE
+      year_built: YRBLT
+      building_area_sqft: LIVAREA
+  holis_owners:
+    name: Honolulu owner table OWNALL (HOLIS open data)
+    url: https://honolulu-cchnl.opendata.arcgis.com/datasets/cchnl::ownall-table/about
+    terms: To verify during data spike
+    cost_per_call: 0
+    access: manual download (CSV export) into data/raw/oahu/
+    approved: false
+    field_map:                # UNVERIFIED placeholder names
+      tmk: TMK
+      owner_name: OWNER
+      owner_type: OWNTYPE
+      mailing_address: MAILADDR
+  manual_listings:
+    name: Manually entered listings (your CSV)
+    url: local
+    terms: Your own notes
+    cost_per_call: 0
+    access: agent import listings <file.csv>
+    approved: true
+  manual_sales:
+    name: Manually looked-up sales (City assessment site, per parcel)
+    url: https://realproperty.honolulu.gov/help-resources/faq/
+    terms: Manual lookup only; no automated access
+    cost_per_call: 0
+    access: agent import sales <file.csv>
+    approved: true
+  demo:
+    name: Synthetic demonstration data (NOT REAL)
+    url: local
+    terms: Generated
+    cost_per_call: 0
+    access: agent demo
+    approved: true

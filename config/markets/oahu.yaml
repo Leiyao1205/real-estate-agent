@@ -1,0 +1,22 @@
+market_id: oahu
+name: Honolulu / Oahu
+timezone: Pacific/Honolulu
+island_code: "1"
+
+# Phase 2 deterministic screens. Hard filters exclude a property; signals are
+# observable characteristics that raise it in the review order. Signals are
+# not evidence that an owner wants to sell.
+screens:
+  property_classes: [single_family, multi_unit, condo]
+  tenure_allowed: [fee_simple]       # unknown tenure passes but is flagged as missing information
+  assessed_total_min: 300000
+  assessed_total_max: 1500000
+  signals:
+    absentee_owner: true             # owner mailing address differs from the property address
+    long_ownership_years: 15         # needs a known last sale date (imported sales)
+    building_to_total_ratio_max: 0.25  # low improvement value relative to total may mean dated improvements
+
+freshness_days:
+  parcel_attributes: 120
+  owner: 30
+  listing: 2

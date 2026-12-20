@@ -1,0 +1,10 @@
+# Software operating budget (USD per month). Enforced from Phase 4.
+monthly_target: 25
+monthly_hard_limit: 30
+alerts_at: [0.5, 0.75, 0.9]
+allocations:
+  property_data: 15
+  ai_models: 3
+  web_search: 0
+  reserve: 7
+expanded_mode_approved: false

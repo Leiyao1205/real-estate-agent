@@ -1,0 +1,8 @@
+# Opportunity scoring weights (Phase 3+). Initial proposals, to be tested.
+version: 1
+weights:
+  financial_viability: 0.30
+  market_liquidity: 0.15
+  buyer_compatibility: 0.20
+  data_quality: 0.20
+  acquisition_opportunity: 0.15

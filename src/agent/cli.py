@@ -1,0 +1,161 @@
+"""Command-line interface. Every command checks the kill switch first."""
+from __future__ import annotations
+
+import traceback
+from pathlib import Path
+
+import typer
+
+from . import decisions as dec
+from .collectors import holis
+from .config import Config, KillSwitchEngaged
+from .db import store
+from .db.connection import backup, connect, migrate
+from .demo import write_demo_files
+from .discovery.screens import run_screens
+from .imports import manual
+from .reporting.build import build
+
+app = typer.Typer(add_completion=False, help="Research-only wholesaling research agent (Oahu first).")
+
+
+def _open(market_id: str | None = None):
+    cfg = Config()
+    try:
+        cfg.check_kill_switch()
+    except KillSwitchEngaged as exc:
+        typer.secho(f"Halted: {exc}", fg="red")
+        raise typer.Exit(2)
+    conn = connect(cfg.db_path)
+    migrate(conn)
+    market = cfg.market(market_id or cfg.settings.get("default_market", "oahu"))
+    with conn:
+        store.ensure_market(conn, market)
+        for sid, src in cfg.sources.items():
+            store.ensure_source(conn, sid, src)
+    return cfg, conn, market
+
+
+@app.command()
+def init():
+    """Create the database and apply migrations."""
+    cfg, conn, market = _open()
+    typer.echo(f"Database ready at {cfg.db_path} (market: {market['name']}).")
+
+
+@app.command("ingest-assessment")
+def ingest_assessment(file: Path, source: str = "holis_assessment"):
+    """Load a HOLIS assessment CSV you downloaded. Source must be approved in config/sources.yaml."""
+    cfg, conn, market = _open()
+    src = cfg.require_approved(source)
+    st = holis.ingest_assessment(conn, file, source, src, market["market_id"])
+    _report_ingest(st)
+
+
+@app.command("ingest-owners")
+def ingest_owners(file: Path, source: str = "holis_owners"):
+    """Load a HOLIS owner CSV you downloaded. Source must be approved in config/sources.yaml."""
+    cfg, conn, market = _open()
+    src = cfg.require_approved(source)
+    st = holis.ingest_owners(conn, file, source, src, market["market_id"])
+    _report_ingest(st)
+
+
+def _report_ingest(st):
+    if st.already_loaded:
+        typer.echo("This exact file was already loaded; nothing changed.")
+        return
+    typer.echo(f"Rows {st.rows}, properties {st.properties_touched}, new observations {st.observations_written}, "
+               f"rejected {len(st.rejected)}")
+    for line, why in st.rejected[:10]:
+        typer.echo(f"  line {line}: {why}")
+
+
+@app.command("import")
+def import_cmd(kind: str = typer.Argument(..., help="listings or sales"), file: Path = typer.Argument(...)):
+    """Import a CSV of listings or sales you collected by hand."""
+    cfg, conn, market = _open()
+    fn = {"listings": manual.import_listings, "sales": manual.import_sales}.get(kind)
+    if fn is None:
+        raise typer.BadParameter("kind must be 'listings' or 'sales'")
+    st = fn(conn, file, market["market_id"])
+    typer.echo(f"Imported {st.imported}, duplicates {st.duplicates}, unmatched {len(st.unmatched)}, invalid {len(st.invalid)}")
+    for line, why in (st.unmatched + st.invalid)[:15]:
+        typer.echo(f"  line {line}: {why}")
+
+
+@app.command()
+def screen():
+    """Run the deterministic screens over every property in the market."""
+    cfg, conn, market = _open()
+    job = store.start_job(conn, "screen")
+    try:
+        results = run_screens(conn, job, market, market["market_id"])
+    except Exception:
+        store.finish_job(conn, job, "failed", traceback.format_exc())
+        typer.secho("Screen failed; see the jobs table for the error report. No report was produced.", fg="red")
+        raise typer.Exit(1)
+    store.finish_job(conn, job, "succeeded")
+    passed = sum(r.passed for r in results)
+    typer.echo(f"Screened {len(results)} properties: {passed} passed, {len(results) - passed} rejected.")
+
+
+@app.command()
+def report():
+    """Build reports/<date>/daily.xlsx and daily.md from the latest screen run."""
+    cfg, conn, market = _open()
+    paths = build(conn, cfg.reports_dir, market["name"])
+    typer.echo(f"Wrote {paths.xlsx}\nWrote {paths.md}")
+
+
+@app.command()
+def daily():
+    """Screen, report and back up in one step (what the scheduler will run)."""
+    screen()
+    report()
+    cfg, conn, _ = _open()
+    typer.echo(f"Backup: {backup(conn, cfg.root / 'data' / 'backups')}")
+
+
+@app.command()
+def decide(property_id: int, decision: str, reason: str = typer.Option(None, "--reason")):
+    """Record your decision on a property: approve, reject, investigate or watch."""
+    cfg, conn, _ = _open()
+    if not conn.execute("SELECT 1 FROM properties WHERE property_id=?", (property_id,)).fetchone():
+        raise typer.BadParameter(f"No property with ID {property_id}")
+    dec.record(conn, "property", str(property_id), decision, reason)
+    typer.echo(f"Recorded {decision} for property {property_id}.")
+
+
+@app.command("import-decisions")
+def import_decisions(xlsx: Path):
+    """Import the Decision column from a daily.xlsx you filled in."""
+    cfg, conn, _ = _open()
+    n, problems = dec.import_from_workbook(conn, xlsx)
+    typer.echo(f"Recorded {n} decisions.")
+    for p in problems:
+        typer.echo(f"  {p}")
+
+
+@app.command()
+def demo(reset: bool = typer.Option(False, help="Delete the database first")):
+    """Load clearly labeled synthetic data and produce a demo report."""
+    cfg = Config()
+    if reset and cfg.db_path.exists():
+        cfg.db_path.unlink()
+    cfg, conn, market = _open()
+    files = write_demo_files(cfg.root / "data" / "raw" / "demo")
+    src = cfg.sources["demo"]
+    a_map = {**cfg.sources["holis_assessment"]["field_map"]}
+    o_map = {**cfg.sources["holis_owners"]["field_map"]}
+    holis.ingest_assessment(conn, files["assessment"], "demo", {**src, "field_map": a_map}, market["market_id"], True)
+    holis.ingest_owners(conn, files["owners"], "demo", {**src, "field_map": o_map}, market["market_id"], True)
+    manual.import_sales(conn, files["sales"], market["market_id"])
+    manual.import_listings(conn, files["listings"], market["market_id"])
+    typer.echo("Demo data loaded (all rows flagged DEMO).")
+    screen()
+    report()
+
+
+if __name__ == "__main__":
+    app()
