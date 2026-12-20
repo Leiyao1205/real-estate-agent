@@ -37,7 +37,7 @@ def _fact_frame(conn: sqlite3.Connection) -> pd.DataFrame:
     props = pd.DataFrame([dict(r) for r in conn.execute(
         "SELECT property_id, parcel_id, address, is_demo FROM properties")])
     rows = pd.DataFrame([dict(r) for r in conn.execute(
-        "SELECT property_id, field, value, kind FROM current_facts")])
+        "SELECT property_id, field, value, kind, effective_date FROM current_facts")])
     if props.empty:
         return props
     if rows.empty:
@@ -45,8 +45,11 @@ def _fact_frame(conn: sqlite3.Connection) -> pd.DataFrame:
     values = rows.pivot(index="property_id", columns="field", values="value")
     kinds = rows.pivot(index="property_id", columns="field", values="kind")
     kinds.columns = [f"{c}__kind" for c in kinds.columns]
+    eff = rows[rows["field"] == "assessed_land"].set_index("property_id")[["effective_date"]]
+    eff.columns = ["assessed_land__year"]
     return props.merge(values, left_on="property_id", right_index=True, how="left") \
-                .merge(kinds, left_on="property_id", right_index=True, how="left")
+                .merge(kinds, left_on="property_id", right_index=True, how="left") \
+                .merge(eff, left_on="property_id", right_index=True, how="left")
 
 
 def _label(value, kind) -> str:
@@ -55,7 +58,8 @@ def _label(value, kind) -> str:
     return f"{value}" if kind in (None, "verified") else f"{value} ({kind})"
 
 
-def build(conn: sqlite3.Connection, out_dir: Path, market_name: str, top_n: int = 25) -> ReportPaths:
+def build(conn: sqlite3.Connection, out_dir: Path, market_name: str, top_n: int = 25,
+          excel_rows: int = 500) -> ReportPaths:
     run_id = _latest_run(conn)
     today = date.today().isoformat()
     folder = out_dir / today
@@ -71,13 +75,23 @@ def build(conn: sqlite3.Connection, out_dir: Path, market_name: str, top_n: int 
 
     cands = merged[merged["passed"] == 1].copy()
     cands = cands.sort_values(["signal_count", "property_id"], ascending=[False, True])
+    n_passed = len(cands)
+    full_csv = folder / "candidates_all.csv"
+    cands.drop(columns=[c for c in cands.columns if c.endswith("__kind")]).to_csv(full_csv, index=False)
+    cands = cands.head(excel_rows)
+    merged_all = merged
+    merged = merged[merged["property_id"].isin(cands["property_id"])]
     cand_out = pd.DataFrame({
         "Property ID": cands["property_id"],
         "TMK": cands.get("tmk_display", cands["parcel_id"]),
-        "Address": cands["address"],
+        "Address": [a if isinstance(a, str) and a else (f"{pa} (in project; unit address not in open data)" if isinstance(pa, str) and pa else "UNKNOWN")
+                    for a, pa in zip(cands["address"], cands.get("project_address", pd.Series([None] * len(cands), index=cands.index)))],
         "Type": cands.get("property_type"),
         "Tenure": cands.get("tenure").fillna("UNKNOWN") if "tenure" in cands else "UNKNOWN",
         "Assessed total ($)": pd.to_numeric(cands.get("assessed_total"), errors="coerce"),
+        "Tax year of assessment": cands.get("assessed_land__year"),
+        "Owner(s)": cands.get("owner_names").map(lambda v: "; ".join(json.loads(v)) if isinstance(v, str) and v.startswith("[") else v) if "owner_names" in cands else None,
+        "Official parcel page": cands["parcel_id"].map(lambda p: f"https://qpublic.schneidercorp.com/Application.aspx?AppID=1045&PageTypeID=4&KeyValue={p}"),
         "Signals": cands["signals"].map(lambda s: "; ".join(json.loads(s))),
         "Signal count": cands["signal_count"],
         "Missing information": cands["missing"].map(lambda s: "; ".join(json.loads(s))),
@@ -86,7 +100,7 @@ def build(conn: sqlite3.Connection, out_dir: Path, market_name: str, top_n: int 
         "Decision reason": "",
     })
 
-    rejected = merged[merged["passed"] == 0]
+    rejected = merged_all[merged_all["passed"] == 0]
     reasons = rejected["failed_rules"].map(json.loads).explode().dropna()
     reason_counts = reasons.str.replace(r"\$[\d,]+", "$X", regex=True).value_counts()
 
@@ -121,10 +135,11 @@ def build(conn: sqlite3.Connection, out_dir: Path, market_name: str, top_n: int 
         ("Report date", today),
         ("Market", market_name),
         ("Screen run", run_id),
-        ("Properties screened", len(merged)),
-        ("Passed hard screens", int((merged["passed"] == 1).sum())),
-        ("Rejected", int((merged["passed"] == 0).sum())),
-        ("Candidates with 2+ signals", int((cands["signal_count"] >= 2).sum())),
+        ("Properties screened", len(merged_all)),
+        ("Passed hard screens", n_passed),
+        ("Rejected", int((merged_all["passed"] == 0).sum())),
+        ("Candidates with 2+ signals", int((merged_all.loc[merged_all["passed"] == 1, "signal_count"] >= 2).sum())),
+        ("Rows in this workbook", f"top {len(cands)} candidates; all {n_passed} in candidates_all.csv"),
         ("Research cost today ($)", 0.0),
         ("Contains demo data", "YES - numbers are synthetic, not research" if demo_present else "no"),
     ]

@@ -14,7 +14,7 @@ from datetime import date
 from typing import Any
 
 from ..db import store
-from ..normalize.address import address_key
+from ..normalize.address import address_key, match_score
 
 
 @dataclass
@@ -36,6 +36,31 @@ def _num(v: Any) -> float | None:
         return None if v is None else float(v)
     except ValueError:
         return None
+
+
+def _street(key: str) -> str:
+    """Street part of a normalized address: drop the house number and anything from '#' on."""
+    parts = key.split(" # ", 1)[0].split(" ")
+    return " ".join(parts[1:] if parts and any(ch.isdigit() for ch in parts[0]) else parts).replace(" ", "")
+
+
+def is_absentee(mail: str, sites: list[str], multi: bool = False) -> bool:
+    """True only when the mailing address matches none of the parcel's site addresses.
+    For condo and multi-unit parcels, a mailing address on the same street counts as
+    on-site, because large complexes have several building numbers."""
+    mk = address_key(mail) or ""
+    for site in sites:
+        sk = address_key(site) or ""
+        if not sk:
+            continue
+        base = mk.split(" # ", 1)[0]
+        if mk == sk or mk.startswith(sk + " ") or match_score(mail, site) >= 92 or match_score(base, sk) >= 92:
+            return False
+        if mk.split(" # ", 1)[0] == sk.split(" # ", 1)[0]:
+            return False
+        if multi and _street(mk) and _street(mk) == _street(sk):
+            return False
+    return True
 
 
 def last_arms_length_sale(conn: sqlite3.Connection, property_id: int) -> sqlite3.Row | None:
@@ -63,6 +88,14 @@ def screen_property(conn: sqlite3.Connection, property_id: int, cfg: dict[str, A
     elif ten not in s["tenure_allowed"]:
         res.failed.append(f"tenure {ten} not allowed")
 
+    owners_raw = _f(facts, "owner_names")
+    owners = json.loads(owners_raw) if owners_raw and owners_raw.startswith("[") else ([owners_raw] if owners_raw else [])
+    for pat in s.get("excluded_owner_patterns", []):
+        if any(o.strip().upper() == pat or o.strip().upper().startswith(pat + " ") or
+               (len(pat) > 3 and pat in o.upper()) for o in owners):
+            res.failed.append(f"owner is {pat} (not an open-market property)")
+            break
+
     total = _num(_f(facts, "assessed_total"))
     if total is None:
         res.missing.append("assessed value")
@@ -76,13 +109,15 @@ def screen_property(conn: sqlite3.Connection, property_id: int, cfg: dict[str, A
     if sig.get("absentee_owner"):
         mail = _f(facts, "owner_mailing_address")
         row = conn.execute("SELECT address FROM properties WHERE property_id=?", (property_id,)).fetchone()
-        site = row["address"] if row else None
-        if mail is None or site is None:
+        sites = [a for a in (_f(facts, "site_addresses") or "").split(" | ") if a]
+        if _f(facts, "project_address") and not sites:
+            sites = [_f(facts, "project_address")]
+        if row and row["address"] and row["address"] not in sites:
+            sites.append(row["address"])
+        if mail is None or not sites:
             res.missing.append("owner mailing or site address")
-        else:
-            mk, sk = address_key(mail) or "", address_key(site) or ""
-            if mk != sk and not mk.startswith(sk):
-                res.signals.append("absentee owner (mailing address differs from property)")
+        elif is_absentee(mail, sites, multi=_f(facts, "property_type") in ("condo", "multi_unit")):
+            res.signals.append("absentee owner (mailing address differs from property)")
 
     years = sig.get("long_ownership_years")
     if years:

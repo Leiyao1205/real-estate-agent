@@ -80,8 +80,11 @@ def test_classification_and_unknown_tenure(loaded):
 
 
 def test_unapproved_source_blocked(cfg):
+    cfg.sources["oahu_tmk_parcels"]["approved"] = False
     with pytest.raises(PermissionError):
-        cfg.require_approved("holis_assessment")
+        cfg.require_approved("oahu_tmk_parcels")
+    with pytest.raises(KeyError):
+        cfg.require_approved("no_such_source")
 
 
 def test_kill_switch(cfg, project):
@@ -164,3 +167,22 @@ def test_report_and_decision_roundtrip(conn, cfg, tmp_path):
 def test_decision_validation(conn):
     with pytest.raises(ValueError):
         record(conn, "property", "1", "buy it now")
+
+
+def test_quality_and_verification(loaded, cfg, tmp_path):
+    from agent import quality as q
+    conn, _, _ = loaded
+    job = store.start_job(conn, "screen")
+    run_screens(conn, job, cfg.market("oahu"))
+    store.finish_job(conn, job, "succeeded")
+    text, stats = q.quality_report(conn)
+    assert stats["total"] == 4 and "Coverage" in text
+    path = q.write_sample(conn, tmp_path / "v.csv", n=5, seed=1)
+    df = __import__("pandas").read_csv(path, dtype=str, keep_default_na=False)
+    assert len(df) == 2 and df["official_page"].str.contains("KeyValue=2300400").all()
+    df.loc[0, "owner_matches (Y/N)"] = "Y"
+    df.loc[1, "owner_matches (Y/N)"] = "n"
+    df.loc[0, "address_matches (Y/N)"] = "maybe"
+    df.to_csv(path, index=False)
+    n, rates = q.import_verification(conn, path)
+    assert n == 2 and rates["owner"] == (1, 2)

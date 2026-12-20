@@ -33,25 +33,25 @@ agent demo --reset                 # builds a DEMO report in reports\<today>\
 
 Open `reports\<today>\daily.xlsx`. Everything in it is marked **DEMO** and is synthetic.
 
-## Daily use (once real data is approved)
+## Daily use (live Oahu data)
 
 ```powershell
-agent ingest-assessment data\raw\oahu\assessment.csv
-agent ingest-owners data\raw\oahu\owners.csv
-agent import sales my_sales.csv        # tmk,sale_date,price,deed_ref
+agent fetch-oahu                       # download City tables (about 5 min), normalize, ingest
+agent daily                            # screen + report + data quality + verification sample + backup
+agent import sales my_sales.csv        # tmk,sale_date,price,deed_ref (sales are not in the open data)
 agent import listings my_listings.csv  # tmk or address,price,days_on_market,status,url,notes
-agent daily                            # screen + report + backup
 agent decide 48 investigate --reason "drive by Saturday"
 agent import-decisions reports\2026-12-20\daily.xlsx
 ```
 
-## Data spike (first Phase 2 task with live data)
+## Checking accuracy
 
-1. Download the Oahu assessment and owner tables as CSV from Honolulu open data
-   (https://honolulu-cchnl.opendata.arcgis.com, tables ASMTGIS, OWNALL and related) into `data\raw\oahu\`.
-2. Compare their column names to `field_map` in `config/sources.yaml` and fix any that differ.
-3. Read each dataset's terms of use; record them in `config/sources.yaml`.
-4. Set `approved: true` for that source. Collectors refuse unapproved sources.
+Each `agent daily` or `agent quality` run writes `reports\<today>\data_quality.md` and
+`verification_sample.csv` (20 random parcels that passed the screens). Open each row's official parcel page,
+compare, and type Y or N in the `_matches` columns. Compare values against the **same tax year** as
+`our_tax_year` (the official page also lists the newer year). Then run
+`agent import-verification reports\<today>\verification_sample.csv`; match rates appear in the next quality report.
+The official pages are for manual viewing only; the agent never scrapes them.
 
 ## Safety controls
 
@@ -69,7 +69,7 @@ agent import-decisions reports\2026-12-20\daily.xlsx
 ```
 config/            settings, budgets, scoring, sources registry, markets/oahu.yaml
 src/agent/         cli, config, db (schema, migrations, store), normalize (tmk, address, class),
-                   collectors (holis), imports (manual csv), discovery (screens), reporting, decisions, demo
+                   collectors (honolulu ArcGIS, holis csv), quality, imports (manual csv), discovery (screens), reporting, decisions, demo
 tests/             pytest suite
 data/              raw, processed, cache, backups (all git-ignored)
 reports/           daily outputs (git-ignored)

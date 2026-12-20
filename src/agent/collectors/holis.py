@@ -54,6 +54,8 @@ def _require_columns(df: pd.DataFrame, field_map: dict[str, str], required: list
 def ingest_assessment(conn: sqlite3.Connection, path: Path, source_id: str, src: dict[str, Any],
                       market_id: str = "oahu", is_demo: bool = False) -> IngestStats:
     fm = src.get("field_map", {})
+    kinds = src.get("kinds", {})
+    conf = src.get("confidence", {})
     df = pd.read_csv(path, dtype=str, keep_default_na=False).replace({"": None})
     _require_columns(df, fm, ["tmk"])
     stats = IngestStats(rows=len(df))
@@ -87,11 +89,16 @@ def ingest_assessment(conn: sqlite3.Connection, path: Path, source_id: str, src:
                 "year_built": (row.get(fm.get("year_built")) if fm.get("year_built") in df.columns else None, "verified"),
                 "building_area_sqft": (_num(row.get(fm.get("building_area_sqft"))) if fm.get("building_area_sqft") in df.columns else None, "verified"),
                 "units": (units, "verified"),
+                "project_address": (row.get(fm.get("project_address")) if fm.get("project_address") in df.columns else None, "verified"),
+                "site_addresses": (row.get(fm.get("site_addresses")) if fm.get("site_addresses") in df.columns else None, "verified"),
             }
             if values["tenure"][0] == "unknown":
                 values["tenure"] = (None, "unknown")
+            ty = row.get(fm.get("tax_year")) if fm.get("tax_year") in df.columns else None
             for fld, (val, kind) in values.items():
-                if store.observe(conn, pid, fld, val, kind, record_id):
+                kind = kinds.get(fld, kind) if val is not None else kind
+                if store.observe(conn, pid, fld, val, kind, record_id, effective_date=ty,
+                                 confidence=conf.get(fld)):
                     stats.observations_written += 1
     return stats
 
@@ -121,7 +128,11 @@ def ingest_owners(conn: sqlite3.Connection, path: Path, source_id: str, src: dic
         for key, rows in grouped.items():
             pid = store.upsert_property(conn, market_id, key, is_demo=is_demo)
             stats.properties_touched += 1
-            names = sorted({str(r[fm["owner_name"]]).strip() for r in rows if r.get(fm["owner_name"])})
+            names = []
+            for r in rows:
+                for nm in str(r.get(fm["owner_name"]) or "").split(" / "):
+                    if nm.strip() and nm.strip() not in names:
+                        names.append(nm.strip())
             mail = next((r.get(fm.get("mailing_address")) for r in rows if r.get(fm.get("mailing_address"))), None)
             otype = next((r.get(fm.get("owner_type")) for r in rows if r.get(fm.get("owner_type"))), None)
             for fld, val in (("owner_names", names or None), ("owner_mailing_address", mail), ("owner_type", otype)):

@@ -25,3 +25,16 @@ def test_matching(a, b, expected):
 def test_empty():
     assert address_key("") is None and address_key(None) is None
     assert match_score(None, "1 Main St") == 0.0
+
+
+def test_absentee_rules():
+    from agent.discovery.screens import is_absentee
+    assert not is_absentee("1016 HOI HOI AVE HONOLULU HI 96816", ["1016 HOIHOI AVE"])
+    assert not is_absentee("94-507 LANIKUHANA AVE #12 MILILANI HI", ["94-0507 LANIKUHANA AVE"])
+    assert not is_absentee("1325 N SCHOOL ST #D/306 HONOLULU HI", ["1333 N SCHOOL ST"], multi=True)
+    assert is_absentee("1325 N SCHOOL ST #D/306 HONOLULU HI", ["1333 N SCHOOL ST"], multi=False)
+    assert not is_absentee("3577 PINAO ST", ["3600 FIELDCREST DR", "3577 PINAO ST"])
+    assert is_absentee("11415 115TH LN KIRKLAND WA", ["333 WARD AVE"])
+def test_typo_in_mailing():
+    from agent.discovery.screens import is_absentee
+    assert not is_absentee("1914 UNIVERISTY AVE #302 HONOLULU HI", ["1914 UNIVERSITY AVE"])

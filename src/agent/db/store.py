@@ -61,7 +61,7 @@ def upsert_property(conn: sqlite3.Connection, market_id: str, parcel_id: str,
         (market_id, parcel_id),
     ).fetchone()
     if row:
-        if address and not row["address"]:
+        if address and address != row["address"]:
             conn.execute("UPDATE properties SET address = ?, address_key = ? WHERE property_id = ?",
                          (address, address_key, row["property_id"]))
         return row["property_id"]

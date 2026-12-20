@@ -13,29 +13,42 @@ sources:
       tmk: TMK8NUM            # verified in state metadata
       land_area_sqft: RPA_STATED_AREA
   holis_assessment:
-    name: Honolulu Real Property Assessment tables (HOLIS open data)
+    name: Honolulu Real Property Assessment tables via official ArcGIS REST (ASMTGIS, OWNDAT, OWNERTYPE, SEPARATIONS)
     url: https://honolulu-cchnl.opendata.arcgis.com/maps/asmtgis-table
-    terms: To verify during data spike
+    terms: >-
+      Public open data portal; disclaimer only (no named license; accuracy not guaranteed; not a survey).
+      Accessed through the City's published ArcGIS query API at about 5 requests/second or less.
     cost_per_call: 0
-    access: manual download (CSV export) into data/raw/oahu/
-    approved: false
-    field_map:                # UNVERIFIED placeholder names
-      tmk: TMK
-      property_class: CLASS
+    access: agent fetch-oahu (downloads, then builds data/processed/oahu/assessment.csv)
+    approved: true          # approved 2026-12-20 after the data spike; see docs/DECISIONS.md
+    verified_on: 2026-12-20
+    field_map:              # columns of the normalized assessment.csv built by collectors/honolulu.py
+      tmk: TMK              # 12-digit parid
+      property_class: CLASS # zoning text from SEPARATIONS (valued 2009)
       land_value: LANDVALUE
       building_value: BLDGVALUE
-      address: SITEADDRESS
-      tenure: TENURE
-      year_built: YRBLT
+      address: SITEADDRESS  # first City address point on the parcel (building address, no unit)
+      project_address: PROJECTADDRESS  # CPR/condo units: an address in the project, not necessarily this unit
+      site_addresses: SITEADDRESSES  # every address point on the parcel, ' | ' separated
+      tenure: TENURE        # FEE / LEASEHOLD inferred from OWNERTYPE owner descriptions
+      tax_year: TAXYR
+      year_built: YRBLT     # not in these tables (FACILITIES has it; Phase 3)
       building_area_sqft: LIVAREA
+    kinds:
+      tenure: calculated
+      raw_property_class: verified
+    confidence:
+      tenure: medium
+      property_type: medium
   holis_owners:
-    name: Honolulu owner table OWNALL (HOLIS open data)
+    name: Honolulu owner table OWNDAT + OWNERTYPE via official ArcGIS REST
     url: https://honolulu-cchnl.opendata.arcgis.com/datasets/cchnl::ownall-table/about
-    terms: To verify during data spike
+    terms: Same portal and disclaimer as holis_assessment. Only owner name, owner type and tax-bill mailing address are kept.
     cost_per_call: 0
-    access: manual download (CSV export) into data/raw/oahu/
-    approved: false
-    field_map:                # UNVERIFIED placeholder names
+    access: agent fetch-oahu (builds data/processed/oahu/owners.csv)
+    approved: true
+    verified_on: 2026-12-20
+    field_map:
       tmk: TMK
       owner_name: OWNER
       owner_type: OWNTYPE

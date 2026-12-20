@@ -7,7 +7,7 @@ from pathlib import Path
 import typer
 
 from . import decisions as dec
-from .collectors import holis
+from .collectors import holis, honolulu
 from .config import Config, KillSwitchEngaged
 from .db import store
 from .db.connection import backup, connect, migrate
@@ -15,6 +15,8 @@ from .demo import write_demo_files
 from .discovery.screens import run_screens
 from .imports import manual
 from .reporting.build import build
+from . import quality as q
+from datetime import date
 
 app = typer.Typer(add_completion=False, help="Research-only wholesaling research agent (Oahu first).")
 
@@ -71,6 +73,29 @@ def _report_ingest(st):
         typer.echo(f"  line {line}: {why}")
 
 
+@app.command("fetch-oahu")
+def fetch_oahu(skip_download: bool = typer.Option(False, help="Rebuild from the latest raw files only")):
+    """Download Honolulu assessment and owner tables (free, official API), normalize and ingest them."""
+    cfg, conn, market = _open()
+    a_src = cfg.require_approved("holis_assessment")
+    o_src = cfg.require_approved("holis_owners")
+    raw = cfg.root / "data" / "raw" / "oahu"
+    job = store.start_job(conn, "fetch_oahu")
+    try:
+        if skip_download:
+            files = {n: sorted((raw / n).glob("*.jsonl.gz"))[-1] for n in honolulu.TABLES}
+        else:
+            files = honolulu.fetch_all(raw, lambda n, k: typer.echo(f"  {n}: {k:,} rows"))
+        norm = honolulu.build_normalized(files, cfg.root / "data" / "processed" / "oahu")
+        _report_ingest(holis.ingest_assessment(conn, norm["assessment"], "holis_assessment", a_src, market["market_id"]))
+        _report_ingest(holis.ingest_owners(conn, norm["owners"], "holis_owners", o_src, market["market_id"]))
+    except Exception:
+        store.finish_job(conn, job, "failed", traceback.format_exc())
+        typer.secho("Fetch failed; existing data was kept. See the jobs table for the error report.", fg="red")
+        raise typer.Exit(1)
+    store.finish_job(conn, job, "succeeded")
+
+
 @app.command("import")
 def import_cmd(kind: str = typer.Argument(..., help="listings or sales"), file: Path = typer.Argument(...)):
     """Import a CSV of listings or sales you collected by hand."""
@@ -110,11 +135,34 @@ def report():
 
 @app.command()
 def daily():
-    """Screen, report and back up in one step (what the scheduler will run)."""
+    """Screen, report, check quality and back up in one step (what the scheduler will run)."""
     screen()
     report()
+    quality()
     cfg, conn, _ = _open()
     typer.echo(f"Backup: {backup(conn, cfg.root / 'data' / 'backups')}")
+
+
+@app.command()
+def quality(sample: int = typer.Option(20, help="Parcels to put in the verification sample")):
+    """Write the data quality report and a verification sample with links to official parcel pages."""
+    cfg, conn, market = _open()
+    folder = cfg.reports_dir / date.today().isoformat()
+    folder.mkdir(parents=True, exist_ok=True)
+    text, _ = q.quality_report(conn, market["market_id"])
+    (folder / "data_quality.md").write_text(text, encoding="utf-8")
+    path = q.write_sample(conn, folder / "verification_sample.csv", sample)
+    typer.echo(f"Wrote {folder / 'data_quality.md'}\nWrote {path}")
+
+
+@app.command("import-verification")
+def import_verification(file: Path):
+    """Read a filled verification_sample.csv and record match rates per field."""
+    cfg, conn, _ = _open()
+    n, rates = q.import_verification(conn, file)
+    typer.echo(f"Recorded {n} checks.")
+    for f, (m, c) in rates.items():
+        typer.echo(f"  {f}: {m}/{c} matched ({m / c:.0%})")
 
 
 @app.command()

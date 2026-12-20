@@ -40,3 +40,15 @@ def test_roundtrip(z, s, p, q, c):
     t = parse_tmk(key)
     assert t.key == key
     assert parse_tmk(t.display()).key == key
+
+
+def test_zoning_classification():
+    from agent.normalize.property_class import classify
+    t, c = parse_tmk("35074037"), parse_tmk("350740370012")
+    assert classify("006 - R-5 Residential", t) == "single_family"
+    assert classify("012 - A-2 Medium-density Apartment", t) == "multi_unit"
+    assert classify("012 - A-2 Medium-density Apartment", c) == "condo"
+    assert classify("032 - B-2 Community Business", t) == "non_residential"
+    assert classify("052 - AG-2 General Agriculture", t) == "non_residential"
+    assert classify("056 - Country", t) == "single_family"
+    assert classify("", t) == "unknown"

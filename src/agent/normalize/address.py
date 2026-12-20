@@ -32,6 +32,10 @@ def address_key(raw: str | None) -> str | None:
     text = re.sub(r"#\s*", " # ", text)
     tokens = [t for t in re.split(r"\s+", text) if t]
     tokens = [_SUFFIX.get(t, t) for t in tokens]
+    # Hawaii house numbers: '47-0490b' and '47-490b' are the same address
+    if tokens and re.fullmatch(r"\d+-\d+[a-z]?", tokens[0]):
+        left, right = tokens[0].split("-", 1)
+        tokens[0] = f"{left}-{right.lstrip('0') or '0'}"
     # Drop trailing city/state/zip noise commonly appended to site addresses
     stop = {"honolulu", "hi", "hawaii", "kapolei", "ewa", "beach", "waipahu", "kailua", "kaneohe",
             "aiea", "pearl", "city", "mililani", "wahiawa", "waianae", "haleiwa", "waimanalo"}

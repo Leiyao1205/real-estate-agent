@@ -1,0 +1,143 @@
+"""Data quality report and human verification sampling.
+
+Every load should be followed by `agent quality`. It measures coverage,
+internal conflicts and freshness, and writes a random sample of parcels with
+links to the City's official parcel pages so a person can check the agent's
+values by hand. `agent import-verification` reads the filled sample back and
+records a per-field match rate, which is the honest measure of data accuracy.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import random
+import sqlite3
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
+
+from .db.connection import utcnow
+
+QPUB = "https://qpublic.schneidercorp.com/Application.aspx?AppID=1045&PageTypeID=4&KeyValue={parid}"
+CHECK_FIELDS = ["address", "owner", "assessed_land", "assessed_building", "tenure"]
+
+
+def _one(conn, sql, *args):
+    return conn.execute(sql, args).fetchone()[0]
+
+
+def quality_report(conn: sqlite3.Connection, market_id: str = "oahu") -> tuple[str, dict]:
+    total = _one(conn, "SELECT COUNT(*) FROM properties WHERE market_id=? AND is_demo=0", market_id)
+    if total == 0:
+        return "No live properties loaded.", {}
+
+    def coverage(field):
+        return _one(conn, "SELECT COUNT(*) FROM current_facts f JOIN properties p USING(property_id) "
+                          "WHERE p.market_id=? AND p.is_demo=0 AND f.field=? AND f.value IS NOT NULL", market_id, field)
+
+    cov = {
+        "Assessed land value": coverage("assessed_land"),
+        "Assessed building value": coverage("assessed_building"),
+        "Site address (City address points)": _one(conn, "SELECT COUNT(*) FROM properties WHERE market_id=? AND is_demo=0 AND address IS NOT NULL", market_id),
+        "Owner name": coverage("owner_names"),
+        "Owner mailing address": coverage("owner_mailing_address"),
+        "Land tenure (fee or leasehold)": coverage("tenure"),
+        "Property type from zoning or CPR (not unknown)": _one(conn, "SELECT COUNT(*) FROM current_facts f JOIN properties p USING(property_id) WHERE p.market_id=? AND p.is_demo=0 AND f.field='property_type' AND f.value!='unknown'", market_id),
+        "Last sale (manual imports)": _one(conn, "SELECT COUNT(DISTINCT t.property_id) FROM transactions t JOIN properties p USING(property_id) WHERE p.market_id=? AND p.is_demo=0", market_id),
+    }
+    conflicts = {
+        "Owner record but no assessment record": total - coverage("assessed_land"),
+        "Assessment record but no owner record": total - coverage("owner_names"),
+        "Building value > 0 on land assessed at $0": _one(conn, """
+            SELECT COUNT(*) FROM current_facts b JOIN current_facts l ON l.property_id=b.property_id
+            WHERE b.field='assessed_building' AND l.field='assessed_land' AND CAST(b.value AS REAL)>0 AND CAST(l.value AS REAL)=0"""),
+        "Assessed total of $0 (exempt or placeholder parcels)": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE field='assessed_total' AND CAST(value AS REAL)=0"),
+        "Condo/CPR units with no unit address (project address shown instead)": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE field='property_type' AND value='condo'"),
+    }
+    sources = conn.execute("""SELECT s.name, MAX(sr.retrieved_at) AS retrieved, SUM(sr.row_count) AS rows
+                              FROM source_records sr JOIN sources s USING(source_id) WHERE sr.is_demo=0
+                              GROUP BY s.name ORDER BY retrieved DESC""").fetchall()
+    taxyrs = conn.execute("SELECT effective_date, COUNT(*) FROM observations WHERE field='assessed_land' AND superseded=0 GROUP BY 1").fetchall()
+    ver = conn.execute("SELECT field, SUM(matches), COUNT(*) FROM verification_checks GROUP BY field").fetchall()
+
+    pct = lambda n: f"{n:,} ({n / total:.1%})"
+    lines = [f"# Data quality report, {date.today().isoformat()}", "", f"Live properties: **{total:,}**", "",
+             "## Coverage", "", "| Field | Properties with a value |", "|---|---|"]
+    lines += [f"| {k} | {pct(v)} |" for k, v in cov.items()]
+    lines += ["", "## Conflicts and caveats", "", "| Check | Count |", "|---|---|"]
+    lines += [f"| {k} | {v:,} |" for k, v in conflicts.items()]
+    lines += ["", "Known limits of these sources:",
+              "- Tenure is inferred: a parcel is marked leasehold when any owner row is a lessee. Confidence medium.",
+              "- Property type comes from zoning (last valued 2009) plus the CPR unit number. Confidence medium.",
+              "- No sale prices or dates exist in the City tables; sales come only from manual imports.",
+              "- Condo/CPR units: the open data has the lot's address points but not which one belongs to which unit "
+              "(spot check: 1-9-5-086:004:0003 is officially 95-208 MAHELU PL LOT #56, not the first lot address). "
+              "Units get no site address; the project address is shown and the unit address must be read on the official page.",
+              "- Assessed values are the tax year shown below. The City's official parcel pages already show the next "
+              "tax year (2027), so values here can differ from the official page until the open data updates.",
+              "- Excluded as not open-market: Hawaiian Home Lands, State, City and federal ownership (config/markets/oahu.yaml).",
+              "- Owner names list every name on the City owner table; mailing address is the tax-bill address.",
+              "", "## Freshness", "", "| Source | Last retrieved | Rows |", "|---|---|---|"]
+    lines += [f"| {r['name']} | {r['retrieved']} | {r['rows']:,} |" for r in sources]
+    lines += ["", "Assessment tax years: " + ", ".join(f"{t or 'unknown'} ({n:,})" for t, n in taxyrs), ""]
+    lines += ["## Human verification against official parcel pages", ""]
+    if ver:
+        lines += ["| Field | Matched | Checked | Match rate |", "|---|---|---|---|"]
+        lines += [f"| {f} | {m} | {n} | {m / n:.0%} |" for f, m, n in ver]
+    else:
+        lines += ["No verification results imported yet. Fill in verification_sample.csv and run "
+                  "`agent import-verification <file>`."]
+    stats = {"total": total, **cov, **conflicts}
+    return "\n".join(lines) + "\n", stats
+
+
+def write_sample(conn: sqlite3.Connection, path: Path, n: int = 20, seed: int | None = None,
+                 market_id: str = "oahu") -> Path:
+    """Random sample of screened-in parcels, for checking against the City's pages."""
+    run = conn.execute("SELECT MAX(run_id) FROM screen_results").fetchone()[0]
+    ids = [r[0] for r in conn.execute(
+        "SELECT s.property_id FROM screen_results s JOIN properties p USING(property_id) "
+        "WHERE s.run_id=? AND s.passed=1 AND p.is_demo=0 AND p.market_id=?", (run, market_id))]
+    rng = random.Random(seed)
+    chosen = rng.sample(ids, min(n, len(ids)))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["property_id", "tmk", "official_page", "our_address", "our_owner", "our_assessed_land",
+                    "our_assessed_building", "our_tenure", "our_tax_year"] + [f"{f}_matches (Y/N)" for f in CHECK_FIELDS] + ["notes"])
+        for pid in chosen:
+            p = conn.execute("SELECT parcel_id, address FROM properties WHERE property_id=?", (pid,)).fetchone()
+            rows = list(conn.execute(
+                "SELECT field, value, effective_date FROM current_facts WHERE property_id=?", (pid,)))
+            f = {r["field"]: r["value"] for r in rows}
+            year = next((r["effective_date"] for r in rows if r["field"] == "assessed_land"), None)
+            owners = f.get("owner_names")
+            if owners and owners.startswith("["):
+                owners = "; ".join(json.loads(owners))
+            addr = p["address"] or (f"unit in project at {f['project_address']} (unit address: read it on the official page)"
+                                    if f.get("project_address") else "UNKNOWN")
+            w.writerow([pid, f.get("tmk_display"), QPUB.format(parid=p["parcel_id"]), addr,
+                        owners, f.get("assessed_land"), f.get("assessed_building"),
+                        f.get("tenure") or "UNKNOWN", year] + [""] * (len(CHECK_FIELDS) + 1))
+    return path
+
+
+def import_verification(conn: sqlite3.Connection, path: Path) -> tuple[int, dict[str, tuple[int, int]]]:
+    df = pd.read_csv(path, dtype=str, keep_default_na=False)
+    n = 0
+    our = {"address": "our_address", "owner": "our_owner", "assessed_land": "our_assessed_land",
+           "assessed_building": "our_assessed_building", "tenure": "our_tenure"}
+    with conn:
+        for _, row in df.iterrows():
+            for fld in CHECK_FIELDS:
+                v = row.get(f"{fld}_matches (Y/N)", "").strip().upper()[:1]
+                if v not in ("Y", "N"):
+                    continue
+                conn.execute("INSERT OR REPLACE INTO verification_checks (property_id, field, agent_value, matches, note, checked_at, sample_file) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                             (int(row["property_id"]), fld, row.get(our[fld]), 1 if v == "Y" else 0,
+                              row.get("notes") or None, utcnow(), path.name))
+                n += 1
+    rates = {f: (m, c) for f, m, c in conn.execute("SELECT field, SUM(matches), COUNT(*) FROM verification_checks GROUP BY field")}
+    return n, rates
