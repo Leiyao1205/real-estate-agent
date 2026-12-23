@@ -55,3 +55,9 @@ def test_units_must_match_exactly():
     assert match_score("756 Iaukea St", "756 IAUKEA ST") >= 92
     assert match_score("2525 Date St", "2525 DATE ST 1706") == 0  # unit missing on one side
     assert split_unit(address_key("95-208 MAHELU PL LOT #56"))[1] == "56"
+
+
+def test_city_unit_letter_and_asterisk():
+    assert match_score("85-152 Ala Walua St Apt B", "85-152 B ALA WALUA ST") >= 92
+    assert match_score("85-152 Ala Walua St Apt B", "85-152 A ALA WALUA ST") == 0
+    assert match_score("87-1446 Akowai Rd", "87-1446 *AKOWAI RD") >= 92

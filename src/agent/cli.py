@@ -142,7 +142,8 @@ def rentcast_listings(market_id: str = MARKET_OPT,
                       city: str = typer.Option(..., help="City as RentCast spells it, e.g. Honolulu"),
                       state: str = typer.Option("HI"),
                       pages: int = typer.Option(1, help="Requests to spend (500 listings each). Each one counts."),
-                      status: str = typer.Option("Active")):
+                      status: str = typer.Option("Active"),
+                      property_type: str = typer.Option(None, help="RentCast types joined with |, e.g. 'Single Family|Multi-Family'")):
     """Fetch sale listings from RentCast (counts against the hard limit) and match them to parcels."""
     import csv as _csv
 
@@ -154,7 +155,8 @@ def rentcast_listings(market_id: str = MARKET_OPT,
     rows, total = [], None
     try:
         for page in range(pages):
-            body, headers, cached = client.sale_listings(city, state, status=status, offset=page * 500)
+            body, headers, cached = client.sale_listings(city, state, status=status, offset=page * 500,
+                                                         property_type=property_type)
             total = headers.get("x-total-count") or headers.get("X-Total-Count") or total
             items = body if isinstance(body, list) else body.get("data", [])
             typer.echo(f"  page {page + 1}: {len(items)} listings{' (saved copy, no request used)' if cached else ''}")
@@ -164,13 +166,16 @@ def rentcast_listings(market_id: str = MARKET_OPT,
                              "days_on_market": it.get("daysOnMarket"), "status": it.get("status"),
                              "url": "", "notes": f"RentCast id {it.get('id')}; MLS {it.get('mlsNumber') or 'n/a'}; "
                                                  f"listed {str(it.get('listedDate') or '')[:10]}; type {it.get('propertyType')}"})
+            if len(items) >= 500:
+                typer.secho("  500 returned: this area may have more listings than one request covers.", fg="yellow")
             if len(items) < 500:
                 break
     except (UsageLimitReached, MissingKey) as exc:
         store.finish_job(conn, job, "failed", str(exc))
         typer.secho(str(exc), fg="red")
         raise typer.Exit(1)
-    out = cfg.root / "data" / "processed" / market["market_id"] / f"rentcast_listings_{date.today().isoformat()}_{city.lower()}.csv"
+    tag = (city + ("_" + property_type if property_type else "")).lower().replace(" ", "-").replace("|", "+")
+    out = cfg.root / "data" / "processed" / market["market_id"] / f"rentcast_listings_{date.today().isoformat()}_{tag}.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="", encoding="utf-8") as fh:
         w = _csv.DictWriter(fh, fieldnames=["tmk", "address", "price", "days_on_market", "status", "url", "notes"])

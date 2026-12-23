@@ -82,15 +82,24 @@ def quality_report(conn: sqlite3.Connection, market_id: str = "oahu") -> tuple[s
         "Property type known": _one(conn, "SELECT COUNT(*) FROM current_facts f JOIN properties p USING(property_id) WHERE p.market_id=? AND p.is_demo=0 AND f.field='property_type' AND f.value!='unknown'", market_id),
         "Last recorded sale": _one(conn, "SELECT COUNT(DISTINCT t.property_id) FROM transactions t JOIN properties p USING(property_id) WHERE p.market_id=? AND p.is_demo=0", market_id),
     }
+    conflicts_extra = {
+        "Asking price under 40% or over 250% of total assessed (non-leasehold; check new construction or a wrong match)": _one(conn, """
+            SELECT COUNT(*) FROM property_price_fields v JOIN properties p USING(property_id)
+            WHERE p.market_id=? AND v.current_asking_price IS NOT NULL AND v.total_assessed_value > 0
+              AND (v.current_asking_price < 0.4 * v.total_assessed_value OR v.current_asking_price > 2.5 * v.total_assessed_value)
+              AND COALESCE((SELECT value FROM current_facts f WHERE f.property_id=v.property_id AND f.field='tenure'), '') != 'leasehold'""", market_id),
+        "Properties with a current asking price": _one(conn, "SELECT COUNT(*) FROM property_price_fields v JOIN properties p USING(property_id) WHERE p.market_id=? AND v.current_asking_price IS NOT NULL", market_id),
+    }
     if market_id != "oahu":
         for k in [k for k in cov if "City location-address" in k or "address points" in k]:
             cov.pop(k)
-    conflicts = {
+    conflicts = {**conflicts_extra,
         "Owner record but no assessment record": total - coverage("assessed_land"),
         "Assessment record but no owner record": total - coverage("owner_names"),
         "Building value > 0 on land assessed at $0": _one(conn, """
             SELECT COUNT(*) FROM current_facts b JOIN current_facts l ON l.property_id=b.property_id
-            WHERE b.field='assessed_building' AND l.field='assessed_land' AND CAST(b.value AS REAL)>0 AND CAST(l.value AS REAL)=0"""),
+            WHERE b.field='assessed_building' AND l.field='assessed_land' AND CAST(b.value AS REAL)>0 AND CAST(l.value AS REAL)=0
+              AND b.property_id IN (SELECT property_id FROM properties WHERE market_id=?)""", market_id),
         "Assessed total of $0 (exempt or placeholder parcels)": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE property_id IN (SELECT property_id FROM properties WHERE market_id=? AND is_demo=0) AND field='assessed_total' AND CAST(value AS REAL)=0", market_id),
         "Exact address ambiguous (several City address points on the lot; candidates shown)": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE property_id IN (SELECT property_id FROM properties WHERE market_id=? AND is_demo=0) AND field='project_address' AND value IS NOT NULL", market_id),
     }

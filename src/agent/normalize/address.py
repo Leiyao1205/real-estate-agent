@@ -28,7 +28,8 @@ def address_key(raw: str | None) -> str | None:
     text = _strip_marks(str(raw)).lower().strip()
     if not text:
         return None
-    text = re.sub(r"[,]", " ", text)
+    text = re.sub(r"[,*]", " ", text)  # City data marks some street names with '*'
+
     text = re.sub(r"#\s*", " # ", text)
     tokens = [t for t in re.split(r"\s+", text) if t]
     tokens = [_SUFFIX.get(t, t) for t in tokens]
@@ -55,15 +56,21 @@ def split_unit(key: str | None) -> tuple[str, str]:
     if not key:
         return "", ""
     tokens = key.split(" ")
+    pre_unit = ""
+    # City style '85-152 b ala walua st': a single letter right after the house number is the unit
+    if len(tokens) > 2 and re.fullmatch(r"[a-z]", tokens[1]) and any(ch.isdigit() for ch in tokens[0]):
+        pre_unit = tokens[1]
+        tokens = [tokens[0]] + tokens[2:]
+        key = " ".join(tokens)
     if "#" in tokens:
         i = tokens.index("#")
         street, rest = tokens[:i], tokens[i + 1:]
     else:
         idx = max((i for i, t in enumerate(tokens) if t in _STREET_TYPES and i > 0), default=None)
         if idx is None:
-            return key, ""
+            return key, pre_unit
         street, rest = tokens[:idx + 1], tokens[idx + 1:]
-    unit = "".join(t for t in rest if t not in _UNIT_MARKERS).replace("-", "").lstrip("0")
+    unit = pre_unit + "".join(t for t in rest if t not in _UNIT_MARKERS).replace("-", "").lstrip("0")
     return " ".join(street), unit
 
 
