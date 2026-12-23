@@ -60,11 +60,20 @@ Earlier fix: OWNDAT addr* fields are the owner's mailing address, not the site; 
 - Live run: 327,321 parcels; shortlist 265,129 (ranked by research priority), leasehold research 9,686,
   rejected 52,506; 0 investment scores (no ARV, rehab, comps, asking prices or buyer data yet). 66 tests.
 
+### 2026-12-23: Worcester loaded (MassGIS, free)
+
+- `agent fetch-worcester`: MassGIS Level 3 parcels for Worcester + 9 towns (Shrewsbury, Auburn, Millbury,
+  Leicester, Holden, Grafton, West Boylston, Paxton, Boylston): 81,778 single-family, condo, 2- and 3-family
+  parcels with FY2026 values, owner, mailing address, building facts and the latest recorded sale (81,706).
+- Latest sale only, no arm's-length code (stored as unknown; under $1,000 marked non-market).
+- Submarkets: each town; Worcester by ZIP until neighborhood boundaries are chosen. 4-unit (code 111) not loaded.
+- Commands take `--market oahu|worcester`; reports go to reports/<date>/<market>/.
+
 Pending:
 - Data gaps, in owner's order: closed sales, asking prices and listing status, comps, condition and
   renovation estimates, buyer preferences. Source investigation runs in a separate thread.
 - Phase 3: comps, ARV, renovation model, MAO, investment score inputs
-- Worcester data spike (Phase 7): neighborhoods and surrounding towns are configured, no sources yet
+- Worcester: neighborhood boundaries for the city; owner spot-check of the Worcester verification sample
 ## Known limitations
 
 - Open-data assessments are TY2026; official pages already show TY2027.

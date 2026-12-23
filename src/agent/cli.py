@@ -74,6 +74,28 @@ def _report_ingest(st):
         typer.echo(f"  line {line}: {why}")
 
 
+@app.command("fetch-worcester")
+def fetch_worcester(skip_download: bool = typer.Option(False, help="Rebuild from the latest raw file only")):
+    """Download Worcester and surrounding-town parcels from MassGIS (free, official API) and ingest them."""
+    from .collectors import massgis
+    cfg, conn, market = _open("worcester")
+    src = cfg.require_approved("massgis_parcels")
+    raw = cfg.root / "data" / "raw" / "worcester"
+    job = store.start_job(conn, "fetch_worcester")
+    try:
+        if skip_download:
+            path = sorted((raw / "massgis").glob("*.jsonl.gz"))[-1]
+        else:
+            path = massgis.fetch(raw, market["towns"], lambda n, k: typer.echo(f"  {n}: {k:,} parcels"))
+        st = massgis.ingest(conn, path, "massgis_parcels", src, market["market_id"])
+    except Exception:
+        store.finish_job(conn, job, "failed", traceback.format_exc())
+        typer.secho("Worcester fetch failed; see the jobs table.", fg="red")
+        raise typer.Exit(1)
+    store.finish_job(conn, job, "succeeded")
+    typer.echo(", ".join(f"{k} {v:,}" for k, v in st.items()))
+
+
 @app.command("fetch-oahu")
 def fetch_oahu(skip_download: bool = typer.Option(False, help="Rebuild from the latest raw files only")):
     """Download Honolulu assessment and owner tables (free, official API), normalize and ingest them."""
@@ -110,11 +132,14 @@ def import_cmd(kind: str = typer.Argument(..., help="listings or sales"), file: 
         typer.echo(f"  line {line}: {why}")
 
 
+MARKET_OPT = typer.Option(None, "--market", help="oahu or worcester (default from settings.yaml)")
+
+
 @app.command()
-def screen():
+def screen(market_id: str = MARKET_OPT):
     """Run the deterministic screens and both scores over every property in the market."""
-    cfg, conn, market = _open()
-    job = store.start_job(conn, "screen")
+    cfg, conn, market = _open(market_id)
+    job = store.start_job(conn, "screen_" + market["market_id"])
     try:
         results = run_screens(conn, job, market, market["market_id"])
         run_scores(conn, job, job, cfg.scoring(), market, cfg.deal())
@@ -128,33 +153,34 @@ def screen():
 
 
 @app.command()
-def report():
-    """Build reports/<date>/daily.xlsx and daily.md from the latest screen run."""
-    cfg, conn, market = _open()
+def report(market_id: str = MARKET_OPT):
+    """Build reports/<date>/<market>/daily.xlsx and daily.md from the latest screen run."""
+    cfg, conn, market = _open(market_id)
     rules = market.get("submarkets") if isinstance(market.get("submarkets"), list) else []
-    paths = build(conn, cfg.reports_dir, market["name"], submarket_rules=rules)
+    paths = build(conn, cfg.reports_dir, market["name"], submarket_rules=rules, market_id=market["market_id"])
     typer.echo(f"Wrote {paths.xlsx}\nWrote {paths.md}")
 
 
 @app.command()
-def daily():
+def daily(market_id: str = MARKET_OPT):
     """Screen, report, check quality and back up in one step (what the scheduler will run)."""
-    screen()
-    report()
-    quality()
+    screen(market_id)
+    report(market_id)
+    quality(sample=20, market_id=market_id)
     cfg, conn, _ = _open()
     typer.echo(f"Backup: {backup(conn, cfg.root / 'data' / 'backups')}")
 
 
 @app.command()
-def quality(sample: int = typer.Option(20, help="Parcels to put in the verification sample")):
+def quality(sample: int = typer.Option(20, help="Parcels to put in the verification sample"),
+            market_id: str = MARKET_OPT):
     """Write the data quality report and a verification sample with links to official parcel pages."""
-    cfg, conn, market = _open()
-    folder = cfg.reports_dir / date.today().isoformat()
+    cfg, conn, market = _open(market_id)
+    folder = cfg.reports_dir / date.today().isoformat() / market["market_id"]
     folder.mkdir(parents=True, exist_ok=True)
     text, _ = q.quality_report(conn, market["market_id"])
     (folder / "data_quality.md").write_text(text, encoding="utf-8")
-    path = q.write_sample(conn, folder / "verification_sample.csv", sample)
+    path = q.write_sample(conn, folder / "verification_sample.csv", sample, market_id=market["market_id"])
     typer.echo(f"Wrote {folder / 'data_quality.md'}\nWrote {path}")
 
 

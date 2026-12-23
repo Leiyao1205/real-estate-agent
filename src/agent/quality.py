@@ -23,6 +23,35 @@ QPUB = "https://qpublic.schneidercorp.com/Application.aspx?AppID=1045&PageTypeID
 CHECK_FIELDS = ["address", "owner", "assessed_land", "assessed_building", "tenure"]
 
 
+OAHU_CAVEATS = [
+              "- Tenure is inferred: a parcel is marked leasehold when any owner row is a lessee. Confidence medium.",
+              "- Property type comes from zoning (last valued 2009) plus the CPR unit number. Confidence medium.",
+              "- No sale prices or dates exist in the City tables; sales come only from manual imports.",
+              "- Addresses come first from the City's location-address table (PropertyReportInfo 'CPR Unit', tax year "
+              "2024), which matched the official parcel page on every parcel checked, including condo unit numbers. "
+              "Parcels created after 2024 fall back to City address points written as the parcel pages write them; "
+              "when a lot has several points and the owner's tax-bill address doesn't settle it, the candidates are shown.",
+              "- Submarkets use the Honolulu Board of Realtors neighborhood polygons the City publishes (updated 2012); "
+              "a parcel is placed by its first address point. Parcels without an address point are unassigned.",
+              "- Owner tables are the 2027 roll; assessed values are the tax year shown below.",
+              "- Assessed values are the tax year shown below. The City's official parcel pages already show the next "
+              "tax year (2027), so values here can differ from the official page until the open data updates.",
+              "- Excluded as not open-market: Hawaiian Home Lands, State, City and federal ownership (config/markets/oahu.yaml).",
+              "- Owner names list every name on the City owner table, except a name with no role that repeats another "
+              "owner's name minus TR (the same person as trustee); mailing address is the tax-bill address.",
+]
+
+WORCESTER_CAVEATS = [
+    "- Source: MassGIS Level 3 assessor parcels (statewide standard), one row per parcel with the town's "
+    "assessed values (fiscal year shown below), owner, mailing address, building facts and the LATEST recorded sale only.",
+    "- Latest sale has no arm's-length code: a sale under $1,000 is marked non-market, any other sale is 'unknown' "
+    "until checked. Earlier sales of the same parcel are not in this source.",
+    "- Property type comes from the Massachusetts use code (101 single-family, 102 condo, 104 two-family, "
+    "105 three-family). Four-unit buildings use code 111 (4-8 units) and are not loaded yet.",
+    "- Tenure is assumed fee simple (residential leasehold is rare in Massachusetts); confidence medium.",
+    "- Worcester city neighborhoods are not defined yet; ZIP code stands in as a provisional neighborhood.",
+]
+
 def _one(conn, sql, *args):
     return conn.execute(sql, args).fetchone()[0]
 
@@ -40,23 +69,26 @@ def quality_report(conn: sqlite3.Connection, market_id: str = "oahu") -> tuple[s
         "Assessed land value": coverage("assessed_land"),
         "Assessed building value": coverage("assessed_building"),
         "Address (any source)": _one(conn, "SELECT COUNT(*) FROM properties WHERE market_id=? AND is_demo=0 AND address IS NOT NULL", market_id),
-        "Address from the City location-address table (matches official pages)": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE field='address_source' AND value='city_location_address'"),
-        "Address from address points (not in City table)": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE field='address_source' AND value='address_points'"),
-        "Submarket assigned (realtor neighborhood)": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE field='region' AND value IS NOT NULL"),
+        "Address from the City location-address table (matches official pages)": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE property_id IN (SELECT property_id FROM properties WHERE market_id=? AND is_demo=0) AND field='address_source' AND value='city_location_address'", market_id),
+        "Address from address points (not in City table)": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE property_id IN (SELECT property_id FROM properties WHERE market_id=? AND is_demo=0) AND field='address_source' AND value='address_points'", market_id),
+        "Submarket assigned": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE property_id IN (SELECT property_id FROM properties WHERE market_id=? AND is_demo=0) AND field='region' AND value IS NOT NULL", market_id),
         "Owner name": coverage("owner_names"),
         "Owner mailing address": coverage("owner_mailing_address"),
         "Land tenure (fee or leasehold)": coverage("tenure"),
-        "Property type from zoning or CPR (not unknown)": _one(conn, "SELECT COUNT(*) FROM current_facts f JOIN properties p USING(property_id) WHERE p.market_id=? AND p.is_demo=0 AND f.field='property_type' AND f.value!='unknown'", market_id),
-        "Last sale (manual imports)": _one(conn, "SELECT COUNT(DISTINCT t.property_id) FROM transactions t JOIN properties p USING(property_id) WHERE p.market_id=? AND p.is_demo=0", market_id),
+        "Property type known": _one(conn, "SELECT COUNT(*) FROM current_facts f JOIN properties p USING(property_id) WHERE p.market_id=? AND p.is_demo=0 AND f.field='property_type' AND f.value!='unknown'", market_id),
+        "Last recorded sale": _one(conn, "SELECT COUNT(DISTINCT t.property_id) FROM transactions t JOIN properties p USING(property_id) WHERE p.market_id=? AND p.is_demo=0", market_id),
     }
+    if market_id != "oahu":
+        for k in [k for k in cov if "City location-address" in k or "address points" in k]:
+            cov.pop(k)
     conflicts = {
         "Owner record but no assessment record": total - coverage("assessed_land"),
         "Assessment record but no owner record": total - coverage("owner_names"),
         "Building value > 0 on land assessed at $0": _one(conn, """
             SELECT COUNT(*) FROM current_facts b JOIN current_facts l ON l.property_id=b.property_id
             WHERE b.field='assessed_building' AND l.field='assessed_land' AND CAST(b.value AS REAL)>0 AND CAST(l.value AS REAL)=0"""),
-        "Assessed total of $0 (exempt or placeholder parcels)": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE field='assessed_total' AND CAST(value AS REAL)=0"),
-        "Exact address ambiguous (several City address points on the lot; candidates shown)": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE field='project_address' AND value IS NOT NULL"),
+        "Assessed total of $0 (exempt or placeholder parcels)": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE property_id IN (SELECT property_id FROM properties WHERE market_id=? AND is_demo=0) AND field='assessed_total' AND CAST(value AS REAL)=0", market_id),
+        "Exact address ambiguous (several City address points on the lot; candidates shown)": _one(conn, "SELECT COUNT(*) FROM current_facts WHERE property_id IN (SELECT property_id FROM properties WHERE market_id=? AND is_demo=0) AND field='project_address' AND value IS NOT NULL", market_id),
     }
     sources = conn.execute("""SELECT s.name, MAX(sr.retrieved_at) AS retrieved, SUM(sr.row_count) AS rows
                               FROM source_records sr JOIN sources s USING(source_id) WHERE sr.is_demo=0
@@ -70,22 +102,8 @@ def quality_report(conn: sqlite3.Connection, market_id: str = "oahu") -> tuple[s
     lines += [f"| {k} | {pct(v)} |" for k, v in cov.items()]
     lines += ["", "## Conflicts and caveats", "", "| Check | Count |", "|---|---|"]
     lines += [f"| {k} | {v:,} |" for k, v in conflicts.items()]
-    lines += ["", "Known limits of these sources:",
-              "- Tenure is inferred: a parcel is marked leasehold when any owner row is a lessee. Confidence medium.",
-              "- Property type comes from zoning (last valued 2009) plus the CPR unit number. Confidence medium.",
-              "- No sale prices or dates exist in the City tables; sales come only from manual imports.",
-              "- Addresses come first from the City's location-address table (PropertyReportInfo 'CPR Unit', tax year "
-              "2024), which matched the official parcel page on every parcel checked, including condo unit numbers. "
-              "Parcels created after 2024 fall back to City address points written as the parcel pages write them; "
-              "when a lot has several points and the owner's tax-bill address doesn't settle it, the candidates are shown.",
-              "- Submarkets use the Honolulu Board of Realtors neighborhood polygons the City publishes (updated 2012); "
-              "a parcel is placed by its first address point. Parcels without an address point are unassigned.",
-              "- Owner tables are the 2027 roll; assessed values are the tax year shown below.",
-              "- Assessed values are the tax year shown below. The City's official parcel pages already show the next "
-              "tax year (2027), so values here can differ from the official page until the open data updates.",
-              "- Excluded as not open-market: Hawaiian Home Lands, State, City and federal ownership (config/markets/oahu.yaml).",
-              "- Owner names list every name on the City owner table, except a name with no role that repeats another "
-              "owner's name minus TR (the same person as trustee); mailing address is the tax-bill address.",
+    caveats = OAHU_CAVEATS if market_id == "oahu" else WORCESTER_CAVEATS
+    lines += ["", "Known limits of these sources:"] + caveats + [
               "", "## Freshness", "", "| Source | Last retrieved | Rows |", "|---|---|---|"]
     lines += [f"| {r['name']} | {r['retrieved']} | {r['rows']:,} |" for r in sources]
     lines += ["", "Assessment tax years: " + ", ".join(f"{t or 'unknown'} ({n:,})" for t, n in taxyrs), ""]
@@ -103,7 +121,8 @@ def quality_report(conn: sqlite3.Connection, market_id: str = "oahu") -> tuple[s
 def write_sample(conn: sqlite3.Connection, path: Path, n: int = 20, seed: int | None = None,
                  market_id: str = "oahu") -> Path:
     """Random sample of screened-in parcels, for checking against the City's pages."""
-    run = conn.execute("SELECT MAX(run_id) FROM screen_results").fetchone()[0]
+    run = conn.execute("SELECT MAX(s.run_id) FROM screen_results s JOIN properties p USING(property_id) "
+                       "WHERE p.market_id=?", (market_id,)).fetchone()[0]
     ids = [r[0] for r in conn.execute(
         "SELECT s.property_id FROM screen_results s JOIN properties p USING(property_id) "
         "WHERE s.run_id=? AND s.passed=1 AND COALESCE(s.category, 'shortlist')='shortlist' AND p.is_demo=0 AND p.market_id=?", (run, market_id))]
@@ -125,7 +144,7 @@ def write_sample(conn: sqlite3.Connection, path: Path, n: int = 20, seed: int | 
                 owners = "; ".join(json.loads(owners))
             addr = p["address"] or (f"{f['project_address']} (exact address not in open data; read it on the official page)"
                                     if f.get("project_address") else "UNKNOWN")
-            w.writerow([pid, f.get("tmk_display"), QPUB.format(parid=p["parcel_id"]), addr,
+            w.writerow([pid, f.get("tmk_display"), (QPUB.format(parid=p["parcel_id"]) if market_id == "oahu" else "town assessor's online database (search by address)"), addr,
                         owners, f.get("assessed_land"), f.get("assessed_building"),
                         f.get("tenure") or "UNKNOWN", year] + [""] * (len(CHECK_FIELDS) + 1))
     return path

@@ -48,6 +48,9 @@ def submarket_of(facts_or_region: dict[str, Any] | tuple[str | None, str | None]
             continue
         if rule.get("neighborhood_prefix") and not any(hood.startswith(p) for p in rule["neighborhood_prefix"]):
             continue
+        if rule.get("name_template"):
+            return rule["name_template"].format(region=region, region_title=region.title(),
+                                                neighborhood=hood or "(ZIP not recorded)")
         return rule["name"]
     return f"Other: {region}"
 

@@ -8,6 +8,7 @@ listed under 'missing' so you can see what to look up.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date
@@ -66,6 +67,11 @@ def is_absentee(mail: str, sites: list[str], multi: bool = False) -> bool:
         if mk.split(" # ", 1)[0] == sk.split(" # ", 1)[0]:
             return False
         if multi and _street(mk) and _street(mk) == _street(sk):
+            return False
+        # '20B HOME ST' vs '20 HOME ST': same lot (ADU, side of a duplex), so the owner is on site
+        nm, ns = (k.split(" ", 1) for k in (base, sk.split(" # ", 1)[0]))
+        if len(nm) == 2 and len(ns) == 2 and re.sub(r"[a-z]$", "", nm[0]) == re.sub(r"[a-z]$", "", ns[0]) \
+                and any(ch.isdigit() for ch in nm[0]) and (nm[1] == ns[1] or nm[1].startswith(ns[1] + " ")):
             return False
     return True
 
@@ -177,7 +183,9 @@ def screen_property(conn: sqlite3.Connection, property_id: int, cfg: dict[str, A
 
     ratio_max = sig.get("building_to_total_ratio_max")
     bldg = _num(_f(facts, "assessed_building"))
-    if ratio_max and total and bldg is not None and total > 0:
+    if ratio_max and total and bldg is not None and total > 0 and bldg == 0 and ptype in ("single_family", "multi_unit", "condo"):
+        res.notes.append("building assessed at $0 on a residential parcel (vacant lot, teardown or data error; check)")
+    elif ratio_max and total and bldg is not None and total > 0:
         if bldg / total <= ratio_max:
             res.signals.append(f"building is {bldg / total:.0%} of assessed value (possible dated improvements)")
             res.signal_keys.append("low_building_share")

@@ -80,3 +80,13 @@ sources:
     cost_per_call: 0
     access: agent demo
     approved: true
+  massgis_parcels:
+    name: MassGIS Level 3 Assessors' Parcels (statewide standardized assessor data) via official ArcGIS REST
+    url: https://services1.arcgis.com/hGdibHYSPO59RG1h/ArcGIS/rest/services/Massachusetts_Property_Tax_Parcels/FeatureServer/0
+    terms: Free public data published by the Commonwealth's Bureau of Geographic Information; town assessors are the
+      authority for values. Paged within maxRecordCount, 0.3 s pause, one pull per day.
+    cost_per_call: 0
+    access: agent fetch-worcester
+    approved: true
+    verified_on: 2026-12-23
+

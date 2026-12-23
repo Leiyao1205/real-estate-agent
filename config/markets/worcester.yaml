@@ -1,7 +1,7 @@
 market_id: worcester
 name: Worcester, Massachusetts
 timezone: America/New_York
-status: planned          # Phase 7; no data sources approved yet
+status: active           # MassGIS parcels approved 2026-12-23
 
 # Owner's preliminary preferences (2026-12-23). Asking-price ranges; screening
 # preferences, not acquisition limits.
@@ -25,9 +25,20 @@ freshness_days:
   listing: 2
 
 # Worcester is researched city-wide first, with neighborhood-level analysis inside the city and
-# each surrounding municipality evaluated as its own submarket. Neighborhood boundaries and
-# sources are to be confirmed in the Worcester data spike (Phase 7).
+# each surrounding municipality evaluated as its own submarket. MassGIS town ids below.
+towns:
+  Worcester: 348
+  Shrewsbury: 271
+  Auburn: 17
+  Millbury: 186
+  Leicester: 151
+  Holden: 134
+  Grafton: 110
+  West Boylston: 321
+  Paxton: 228
+  Boylston: 39
+
+# Inside the city, ZIP code stands in for neighborhood until a neighborhood boundary source is chosen.
 submarkets:
-  city_neighborhoods: to_be_defined_from_source   # e.g. city planning neighborhoods or census tracts
-  surrounding_municipalities: [Shrewsbury, Auburn, Leicester, Holden, West Boylston, Boylston,
-                               Millbury, Grafton, Paxton, Spencer, Oxford, Sutton, Northborough, Westborough]
+  - {region: WORCESTER, name_template: "Worcester {neighborhood}"}
+  - {name_template: "{region_title}"}          # each surrounding town is its own submarket

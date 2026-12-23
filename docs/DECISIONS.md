@@ -22,4 +22,6 @@
 | 2026-12-23 | Island-wide Oahu with 16 candidate submarkets via City-published Board of Realtors neighborhood polygons (2012) | Owner + Design | Not rankings; measured from data |
 | 2026-12-23 | Addresses from City PropertyReportInfo location-address table (TY2024) first | Design | Matched 9 of 9 official pages, incl. the 4 the owner's check flagged |
 | 2026-12-23 | Owner's 20-parcel check: address 17/20, owner 19/20, values and tenure 20/20 | Owner | Causes fixed: multi-address lots, missing unit/lot labels, leading zeros, trustee duplicate |
+| 2026-12-23 | Approve MassGIS Level 3 parcels for Worcester + 9 surrounding towns | Design | Free official state service; latest recorded sale gives Worcester-area sales history at $0 |
+| 2026-12-23 | A building value of $0 on a residential parcel is a note to check, not a "dated improvements" signal | Design | Found at top of Worcester ranking |
 

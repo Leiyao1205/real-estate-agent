@@ -25,9 +25,10 @@ class ReportPaths:
     md: Path
 
 
-def _latest_run(conn: sqlite3.Connection) -> int:
-    row = conn.execute("SELECT job_id FROM jobs WHERE job_type='screen' AND status='succeeded' "
-                       "ORDER BY job_id DESC LIMIT 1").fetchone()
+def _latest_run(conn: sqlite3.Connection, market_id: str = "oahu") -> int:
+    types = ("screen_" + market_id, "screen") if market_id == "oahu" else ("screen_" + market_id, "")
+    row = conn.execute("SELECT job_id FROM jobs WHERE job_type IN (?, ?) AND status='succeeded' "
+                       "ORDER BY job_id DESC LIMIT 1", types).fetchone()
     if not row:
         raise RuntimeError("No successful screen run yet. Run `agent screen` first.")
     return row["job_id"]
@@ -92,6 +93,7 @@ def _cand_table(c: pd.DataFrame) -> pd.DataFrame:
         "Assessment tax year": g("assessment_tax_year"),
         "Last sale price ($)": num("last_sale_price"),
         "Last sale date": g("last_sale_date"),
+        "Last sale arm's-length check": g("last_sale_arms_length"),
         "Current asking price ($)": num("current_asking_price"),
         "Listing status": g("listing_status"),
         "Estimated as-is value ($)": num("estimated_as_is_value"),
@@ -102,7 +104,8 @@ def _cand_table(c: pd.DataFrame) -> pd.DataFrame:
         "Price check": g("range_status").map(lambda v: v.replace("_", " ") if isinstance(v, str) else "no price range applies"),
         "Notes": g("notes").map(_join_list),
         "Owner(s)": g("owner_names").map(_join_list),
-        "Official parcel page": c["parcel_id"].map(QPUB.format),
+        "Official parcel page": c["parcel_id"].map(lambda p: QPUB.format(p) if str(p).isdigit() and len(str(p)) == 12
+                                                   else "town assessor's online database (search by address)"),
         "Signals": g("signals").map(_join_list),
         "Missing information": g("missing").map(_join_list),
         "Data": c["is_demo"].map(lambda d: "DEMO (not real)" if int(d) else "live"),
@@ -112,11 +115,11 @@ def _cand_table(c: pd.DataFrame) -> pd.DataFrame:
 
 
 def build(conn: sqlite3.Connection, out_dir: Path, market_name: str, top_n: int = 25,
-          excel_rows: int = 500, submarket_rules: list | None = None) -> ReportPaths:
+          excel_rows: int = 500, submarket_rules: list | None = None, market_id: str = "oahu") -> ReportPaths:
     from ..scoring import submarket_of
-    run_id = _latest_run(conn)
+    run_id = _latest_run(conn, market_id)
     today = date.today().isoformat()
-    folder = out_dir / today
+    folder = out_dir / today / market_id
     folder.mkdir(parents=True, exist_ok=True)
 
     sr = pd.DataFrame([dict(r) for r in conn.execute("SELECT * FROM screen_results WHERE run_id=?", (run_id,))])

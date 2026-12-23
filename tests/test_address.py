@@ -38,3 +38,9 @@ def test_absentee_rules():
 def test_typo_in_mailing():
     from agent.discovery.screens import is_absentee
     assert not is_absentee("1914 UNIVERISTY AVE #302 HONOLULU HI", ["1914 UNIVERSITY AVE"])
+
+
+def test_letter_suffix_same_lot_is_not_absentee():
+    from agent.discovery.screens import is_absentee
+    assert not is_absentee("20B HOME ST WORCESTER MA 01609", ["20 HOME ST"])
+    assert is_absentee("21 HOME ST WORCESTER MA 01609", ["20 HOME ST"])
