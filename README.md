@@ -53,6 +53,14 @@ compare, and type Y or N in the `_matches` columns. Compare values against the *
 `agent import-verification reports\<today>\verification_sample.csv`; match rates appear in the next quality report.
 The official pages are for manual viewing only; the agent never scrapes them.
 
+Where to look on the official page:
+- **Tenure:** the page has no "tenure" or "fee simple" field. Look at the role next to each name under
+  **Owner Information**. Only "Fee Owner" rows means fee simple; any "Lessee" row means leasehold (the land is
+  leased from the fee owner, as in 2888 Ala Ilima St #2809, parcel 1-1-062-024:0284). The Sales Information
+  section shows the same thing: lease assignments are typed LEASE, outright sales FEE CONVEYANCE.
+- **Values:** the table shows the newest tax year (2027). Click **Show Historical Tax Years** to see the 2026 row.
+- A blank role next to a name (for example a spouse or trustee) is normal and is not a lessee.
+
 ## Safety controls
 
 - **Kill switch:** set `enabled: false` in `config/settings.yaml`, or create an empty file named `STOP` in the
