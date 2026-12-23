@@ -3,18 +3,30 @@ name: Honolulu / Oahu
 timezone: Pacific/Honolulu
 island_code: "1"
 
-# Phase 2 deterministic screens. Hard filters exclude a property; signals are
-# observable characteristics that raise it in the review order. Signals are
-# not evidence that an owner wants to sell.
+# Search criteria (owner's preliminary preferences, 2026-12-23). These are screening
+# preferences, not acquisition limits: edit them freely. The agent will propose changes
+# for approval as it collects market data and verified buyer preferences; it never
+# changes this file itself.
+#
+# Price ranges are ASKING prices. When a parcel has no known asking price, its assessed value is
+# only a preliminary indicator: it adds or withholds research-priority points but never excludes.
 screens:
-  property_classes: [single_family, multi_unit, condo]
-  tenure_allowed: [fee_simple]       # unknown tenure passes but is flagged as missing information
+  property_types:                        # priority 1 = review first
+    single_family: {priority: 1, price_min: 400000, price_max: 1100000}
+    multi_unit:    {priority: 1, price_min: 600000, price_max: 1500000, units_min: 2, units_max: 4}
+    condo:         {priority: 2, price_min: 200000, price_max: 500000, tenure_allowed: [fee_simple]}
+  tenure_allowed: [fee_simple]           # unknown tenure passes but is flagged as missing information
+  leasehold:
+    separate_category: true              # leasehold parcels go to their own research list
+    include_in_shortlist: false          # set true only with the owner's approval
+  outside_range:
+    flag_separately: true                # outside the price range but otherwise eligible
+    tolerance_pct: 25                    # how far outside the range to look
+    min_signals: 2                       # placeholder until Phase 3 can measure profit (ARV, rehab, fee)
   # Owners whose land cannot be bought on the open market. Department of Hawaiian Home Lands
   # parcels are homestead leases restricted to native Hawaiian beneficiaries.
   excluded_owner_patterns: ["HAWAIIAN HOME LANDS", "STATE OF HAWAII", "CITY & COUNTY OF HONOLULU",
                             "CITY AND COUNTY OF HONOLULU", "UNITED STATES OF AMERICA", "USA"]
-  assessed_total_min: 300000
-  assessed_total_max: 1500000
   signals:
     absentee_owner: true             # owner mailing address differs from the property address
     long_ownership_years: 15         # needs a known last sale date (imported sales)
@@ -24,3 +36,26 @@ freshness_days:
   parcel_attributes: 120
   owner: 30
   listing: 2
+
+# Submarkets (owner's initial research candidates, 2026-12-23). These are NOT rankings: the agent
+# measures each one with real data and proposes where to focus. Parcels are placed using the
+# Honolulu Board of Realtors region/neighborhood polygons the City publishes (2012). Rules are
+# checked in order; the first match wins. Anything unmatched is reported under its realtor region.
+submarkets:
+  - {name: Makaha,      region: Leeward,     neighborhoods: [Makaha]}
+  - {name: Maili,       region: Leeward,     neighborhoods: [Maili]}
+  - {name: Nanakuli,    region: Leeward,     neighborhoods: [Nanakuli]}
+  - {name: Waianae,     region: Leeward}                         # rest of the Leeward coast
+  - {name: Kapolei,     region: Ewa Plains,  neighborhood_prefix: [Kapolei]}
+  - {name: Kapolei,     region: Makakilo}                        # Makakilo is reported with Kapolei
+  - {name: Ewa Beach,   region: Ewa Plains}
+  - {name: Waipahu,     region: Waipahu}
+  - {name: Aiea,        region: Pearl City,  neighborhood_prefix: [Aiea, Halawa]}
+  - {name: Pearl City,  region: Pearl City}
+  - {name: Mililani,    region: Central,     neighborhood_prefix: [Mililani]}
+  - {name: Wahiawa,     region: Central,     neighborhood_prefix: [Wahiawa]}
+  - {name: Kalihi,      region: Metro,       neighborhood_prefix: [Kalihi]}
+  - {name: Waikiki,     region: Metro,       neighborhoods: [Waikiki]}
+  - {name: Kaneohe,     region: Kaneohe}
+  - {name: Kailua,      region: Kailua}
+  - {name: Hawaii Kai,  region: Hawaii Kai}

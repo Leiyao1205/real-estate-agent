@@ -61,6 +61,22 @@ Where to look on the official page:
 - **Values:** the table shows the newest tax year (2027). Click **Show Historical Tax Years** to see the 2026 row.
 - A blank role next to a name (for example a spouse or trustee) is normal and is not a lessee.
 
+## Search criteria and scores
+
+- **Criteria** are in `config/markets/oahu.yaml` and `config/markets/worcester.yaml`: price range and priority per
+  property type, tenure, leasehold handling, outside-range flagging, excluded public owners, signals and submarkets.
+  Deal assumptions (assignment fee target and scenarios, ranking factors) are in `config/deal.yaml`.
+  The agent proposes changes for your approval; it never edits these files itself.
+- **Price ranges are asking prices.** With no asking price, the assessed value is only a preliminary indicator:
+  it adds or withholds research-priority points and never excludes a parcel.
+- **Lists:** Candidates (shortlist), Outside price range (flagged separately), Leasehold research.
+- **Research priority (0-100)** ranks what to research next from evidence available now (`config/scoring.yaml`).
+- **Investment score (0-100)** stays blank until ARV, renovation cost, comparable sales, a purchase basis and
+  verified buyer demand all exist with enough confidence. Missing data never adds points.
+- **Price fields** are kept separate and never substituted: assessed land, assessed improvements, total assessed,
+  last sale price, current asking price, estimated as-is value, estimated ARV, estimated renovation cost,
+  maximum allowable offer, negotiated purchase price (view `property_price_fields`).
+
 ## Safety controls
 
 - **Kill switch:** set `enabled: false` in `config/settings.yaml`, or create an empty file named `STOP` in the

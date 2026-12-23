@@ -1,0 +1,23 @@
+# Deal assumptions (owner's preliminary values, 2026-12-23). Used from Phase 3 underwriting on.
+# A fee is never assumed to be guaranteed, and a larger fee never outranks a deal that works.
+assignment_fee:
+  target: 10000
+  scenarios: [5000, 10000, 15000, 20000, 30000]
+  rank_by: viability_at_target   # a deal must work for the end buyer at the target fee; larger
+                                 # scenarios are shown for information only
+
+# Ranking factors, in the order the owner listed them. Each is UNKNOWN until its data exists;
+# nothing here is estimated in Phase 2.
+ranking_factors:
+  - conservative_arv          # Phase 3: comparable sales
+  - renovation_cost           # Phase 3: rehab model + in-person verification
+  - investor_profitability    # Phase 3: ARV - rehab - holding/closing - fee - purchase price
+  - market_liquidity          # Phase 3: days on market, sales volume
+  - data_reliability          # Phase 2: verification rates, missing fields (available now)
+  - acquisition_feasibility   # Phase 3+: tenure, title, occupancy, owner situation (never personal vulnerability)
+  - verified_buyer_demand     # Phase 5: buyers' confirmed criteria
+
+# Criteria changes are proposed by the agent and applied only after the owner approves them.
+criteria_review:
+  propose_changes: true
+  auto_apply: false

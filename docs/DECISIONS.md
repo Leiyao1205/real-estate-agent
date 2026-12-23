@@ -12,4 +12,14 @@
 | 2026-12-20 | qPublic parcel pages for manual verification only, never scraped | Design | Schneider terms restrict data use |
 | 2026-12-20 | Condo/CPR units get no site address | Design | Spot check showed the lot address points do not identify the unit |
 | 2026-12-20 | Exclude Hawaiian Home Lands, State, City and federal owners | Design | Not open-market; spot check found DHHL passing |
+| 2026-12-23 | Price ranges per market and property type in config/markets/*.yaml (Oahu SF $400k-$1.1M, MF $600k-$1.5M, fee-simple condo $200k-$500k; Worcester SF $150k-$450k, MF $250k-$700k, condo $100k-$300k) | Owner | Asking-price ranges; screening preferences, not acquisition limits |
+| 2026-12-23 | Assessed value is a preliminary indicator only; it never excludes a parcel whose asking price is unknown | Owner | |
+| 2026-12-23 | Leasehold is a separate research list, off the shortlist unless approved (config flag) | Owner | |
+| 2026-12-23 | Outside-range asking prices flagged separately (within 25%, 2+ signals until Phase 3 can measure profit) | Owner + Design | Placeholder rule, to be replaced by investment score |
+| 2026-12-23 | Assignment fee target $10,000, scenarios $5k-$30k (config/deal.yaml); larger fees never outrank viability | Owner | |
+| 2026-12-23 | Nine separate price fields; estimates live in a valuations table with type, kind, method and confidence | Owner | DB constraint rejects unknown types; negotiated price must be verified |
+| 2026-12-23 | Two scores: research priority (evidence now) and investment opportunity (blank until ARV, rehab, comps, purchase basis and buyer demand exist) | Owner | Missing data adds no points |
+| 2026-12-23 | Island-wide Oahu with 16 candidate submarkets via City-published Board of Realtors neighborhood polygons (2012) | Owner + Design | Not rankings; measured from data |
+| 2026-12-23 | Addresses from City PropertyReportInfo location-address table (TY2024) first | Design | Matched 9 of 9 official pages, incl. the 4 the owner's check flagged |
+| 2026-12-23 | Owner's 20-parcel check: address 17/20, owner 19/20, values and tenure 20/20 | Owner | Causes fixed: multi-address lots, missing unit/lot labels, leading zeros, trustee duplicate |
 

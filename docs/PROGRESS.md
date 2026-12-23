@@ -46,12 +46,25 @@ type 96.1%, site address 49.4% (condo units excluded on purpose, see below), sal
 
 Earlier fix: OWNDAT addr* fields are the owner's mailing address, not the site; site comes from address points.
 
-Pending:
-- Owner fills in reports/<date>/verification_sample.csv (20 random parcels) and imports it
-- Price band, areas and deal assumptions from owner (defaults in config/markets/oahu.yaml)
-- Sales history: not in open data; manual per-parcel import only. Look for an approved bulk source.
-- Phase 3: comps, ARV, underwriting, risk
+### 2026-12-23: owner's 20-parcel check and new criteria
 
+- Owner's check (before fixes): address 17/20, owner 19/20, land, building and tenure 20/20.
+- Causes: lots with several address points (picked the wrong one), missing condo unit / lot labels,
+  leading zeros in house numbers, a trustee listed twice. Fixed: addresses now come from the City's
+  PropertyReportInfo location-address table (TY2024), which gives the official page's address for all 20
+  sample parcels; fallback rules for parcels not in it; trustee duplicate dropped.
+- Criteria per market and type in config; assessed value never excludes without an asking price;
+  leasehold and outside-range lists; deal.yaml with fee scenarios.
+- Separate price fields (valuations table, property_price_fields view); research priority and investment
+  scores (investment blank until evidence exists); 16 Oahu submarkets via City-published realtor polygons.
+- Live run: 327,321 parcels; shortlist 265,129 (ranked by research priority), leasehold research 9,686,
+  rejected 52,506; 0 investment scores (no ARV, rehab, comps, asking prices or buyer data yet). 66 tests.
+
+Pending:
+- Data gaps, in owner's order: closed sales, asking prices and listing status, comps, condition and
+  renovation estimates, buyer preferences. Source investigation runs in a separate thread.
+- Phase 3: comps, ARV, renovation model, MAO, investment score inputs
+- Worcester data spike (Phase 7): neighborhoods and surrounding towns are configured, no sources yet
 ## Known limitations
 
 - Open-data assessments are TY2026; official pages already show TY2027.

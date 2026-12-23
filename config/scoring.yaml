@@ -1,8 +1,44 @@
-# Opportunity scoring weights (Phase 3+). Initial proposals, to be tested.
-version: 1
-weights:
-  financial_viability: 0.30
-  market_liquidity: 0.15
-  buyer_compatibility: 0.20
-  data_quality: 0.20
-  acquisition_opportunity: 0.15
+# Two separate scores (owner requirement 2026-12-23). Weights are initial proposals, editable,
+# and will be tested against outcomes before anyone relies on them.
+version: 2
+
+# 1. Research priority (0-100): which properties deserve more research, from evidence available now.
+#    It says nothing about profit. Missing data neither adds nor subtracts points here; it is listed.
+research_priority:
+  type_priority:            # from the market's property_types priority
+    1: 25
+    2: 12
+  signals:
+    absentee_owner: 15
+    long_ownership: 15
+    low_building_share: 10
+    listed_for_sale: 15
+  price_indicator:
+    asking_in_range: 15              # verified asking price inside the preferred range
+    assessed_in_range: 8             # preliminary indicator only; asking price unknown
+    assessed_outside_range: 0        # not excluded, just no points
+    asking_outside_range: 0          # flagged separately as outside_range
+  data_reliability_max: 10           # share of key fields known and verified (exact address, owner mailing, tenure, type)
+  submarket_attention: {}            # per-submarket points, proposed later from market data (owner approves)
+
+# 2. Investment opportunity (0-100): financial attractiveness. Computed ONLY when every required
+#    input exists with at least the required confidence. Otherwise it is blank (not zero, not a guess).
+investment_opportunity:
+  required_inputs:
+    purchase_basis: [current_asking_price, maximum_allowable_offer]   # at least one, verified or calculated
+    after_repair_value: {min_confidence: medium}
+    renovation_cost_estimate: {min_confidence: medium}
+    comparable_sales_count: {min: 3}
+    verified_buyer_demand: {min_matching_buyers: 1}
+  costs:
+    buyer_closing_pct: 0.02
+    selling_cost_pct: 0.07
+    holding_months: 6
+    holding_cost_pct_per_month: 0.01
+  # End-buyer margin after paying the target assignment fee (config/deal.yaml), mapped to points.
+  margin_to_points: [[0.0, 0], [0.10, 30], [0.15, 55], [0.20, 75], [0.30, 100]]
+  weights:
+    margin: 0.55
+    liquidity: 0.15
+    buyer_demand: 0.15
+    data_reliability: 0.15

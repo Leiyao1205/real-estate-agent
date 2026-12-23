@@ -32,8 +32,11 @@ def latest(conn: sqlite3.Connection, target_type: str, target_id: str) -> sqlite
 
 
 def import_from_workbook(conn: sqlite3.Connection, xlsx: Path) -> tuple[int, list[str]]:
-    """Read the Candidates sheet; rows with a Decision value become decision records."""
-    df = pd.read_excel(xlsx, sheet_name="Candidates", dtype=str)
+    """Read every candidate sheet (shortlist, outside price range, leasehold research); rows with a
+    Decision value become decision records."""
+    sheets = pd.read_excel(xlsx, sheet_name=None, dtype=str)
+    df = pd.concat([d for name, d in sheets.items() if "Decision" in d.columns and "Property ID" in d.columns],
+                   ignore_index=True) if sheets else pd.DataFrame()
     count, problems = 0, []
     for _, row in df.iterrows():
         d = row.get("Decision")

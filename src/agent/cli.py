@@ -13,6 +13,7 @@ from .db import store
 from .db.connection import backup, connect, migrate
 from .demo import write_demo_files
 from .discovery.screens import run_screens
+from .scoring import run_scores
 from .imports import manual
 from .reporting.build import build
 from . import quality as q
@@ -111,11 +112,12 @@ def import_cmd(kind: str = typer.Argument(..., help="listings or sales"), file: 
 
 @app.command()
 def screen():
-    """Run the deterministic screens over every property in the market."""
+    """Run the deterministic screens and both scores over every property in the market."""
     cfg, conn, market = _open()
     job = store.start_job(conn, "screen")
     try:
         results = run_screens(conn, job, market, market["market_id"])
+        run_scores(conn, job, job, cfg.scoring(), market, cfg.deal())
     except Exception:
         store.finish_job(conn, job, "failed", traceback.format_exc())
         typer.secho("Screen failed; see the jobs table for the error report. No report was produced.", fg="red")
@@ -129,7 +131,8 @@ def screen():
 def report():
     """Build reports/<date>/daily.xlsx and daily.md from the latest screen run."""
     cfg, conn, market = _open()
-    paths = build(conn, cfg.reports_dir, market["name"])
+    rules = market.get("submarkets") if isinstance(market.get("submarkets"), list) else []
+    paths = build(conn, cfg.reports_dir, market["name"], submarket_rules=rules)
     typer.echo(f"Wrote {paths.xlsx}\nWrote {paths.md}")
 
 

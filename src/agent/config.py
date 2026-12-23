@@ -36,6 +36,15 @@ class Config:
         self.sources = load_yaml(self.root / "config" / "sources.yaml").get("sources", {})
         self.budgets = load_yaml(self.root / "config" / "budgets.yaml")
 
+    def scoring(self) -> dict[str, Any]:
+        path = self.root / "config" / "scoring.yaml"
+        data = load_yaml(path)
+        data["_hash"] = file_hash(path)
+        return data
+
+    def deal(self) -> dict[str, Any]:
+        return load_yaml(self.root / "config" / "deal.yaml")
+
     def market(self, market_id: str) -> dict[str, Any]:
         path = self.root / "config" / "markets" / f"{market_id}.yaml"
         if not path.exists():

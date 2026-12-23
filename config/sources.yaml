@@ -27,8 +27,12 @@ sources:
       property_class: CLASS # zoning text from SEPARATIONS (valued 2009)
       land_value: LANDVALUE
       building_value: BLDGVALUE
-      address: SITEADDRESS  # first City address point on the parcel (building address, no unit)
-      project_address: PROJECTADDRESS  # CPR/condo units: an address in the project, not necessarily this unit
+      address: SITEADDRESS  # City location address (PropertyReportInfo CPR Unit table, TY2024); else address point + unit label when unambiguous
+      project_address: PROJECTADDRESS  # when SITEADDRESS is blank: the candidate addresses (and unit label)
+      region: REGION  # Honolulu Board of Realtors region (2012 polygons, City-published)
+      neighborhood: NEIGHBORHOOD
+      unit_number: UNITNO
+      address_source: ADDRESSSOURCE  # city_location_address (TY2024 City table) | address_points | ambiguous  # LEGDAT unitno: condo unit or lot label shown on the City's parcel page
       site_addresses: SITEADDRESSES  # every address point on the parcel, ' | ' separated
       tenure: TENURE        # FEE / LEASEHOLD inferred from OWNERTYPE owner descriptions
       tax_year: TAXYR
@@ -40,6 +44,8 @@ sources:
     confidence:
       tenure: medium
       property_type: medium
+      region: medium        # 2012 boundaries; parcel placed by its first address point
+      neighborhood: medium
   holis_owners:
     name: Honolulu owner table OWNDAT + OWNERTYPE via official ArcGIS REST
     url: https://honolulu-cchnl.opendata.arcgis.com/datasets/cchnl::ownall-table/about

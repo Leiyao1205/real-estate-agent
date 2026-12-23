@@ -128,7 +128,8 @@ def test_screens(loaded, cfg, tmp_path):
     assert any("owned about 27 years" in s for s in r1.signals)
     assert any("14%" in s for s in r1.signals)
     r2 = screen_property(conn, by["230040060000"], market)
-    assert not r2.passed and any("leasehold" in f for f in r2.failed)
+    assert r2.passed and r2.category == "leasehold_research"  # separate list, not the shortlist
+    assert r1.category == "shortlist" and r1.price is None and r1.range_status == "assessed_in_range"
     r3 = screen_property(conn, by["230040070012"], market)
     assert r3.passed and "land tenure (fee simple or leasehold)" in r3.missing
     r4 = screen_property(conn, by["230040080000"], market)
@@ -148,10 +149,12 @@ def test_report_and_decision_roundtrip(conn, cfg, tmp_path):
     paths = build(conn, tmp_path / "reports", "Oahu")
     md = paths.md.read_text()
     assert "DEMO DATA PRESENT" in md and "Properties screened:** 30" in md
+    assert "Investment score" in md
 
     import openpyxl
     wb = openpyxl.load_workbook(paths.xlsx)
-    assert wb.sheetnames == ["Dashboard", "Candidates", "Property database", "Imported sales", "Source log"]
+    assert wb.sheetnames == ["Dashboard", "Candidates", "Outside price range", "Leasehold research", "Submarkets",
+                             "Property database", "Imported sales", "Source log"]
     ws = wb["Candidates"]
     headers = [c.value for c in ws[1]]
     pid = ws.cell(2, headers.index("Property ID") + 1).value
@@ -186,3 +189,47 @@ def test_quality_and_verification(loaded, cfg, tmp_path):
     df.to_csv(path, index=False)
     n, rates = q.import_verification(conn, path)
     assert n == 2 and rates["owner"] == (1, 2)
+
+
+def test_price_ranges_by_type_and_outside_range(loaded, cfg, tmp_path):
+    conn, _, _ = loaded
+    market = cfg.market("oahu")
+    by = {r["parcel_id"]: r["property_id"] for r in conn.execute("SELECT parcel_id, property_id FROM properties")}
+    pid = by["230040050000"]  # single family, assessed $700,000, absentee
+    # asking price from a listing takes precedence over the assessed value
+    manual.import_listings(conn, _write(tmp_path / "l.csv", "tmk,price\n230040050000,1250000\n"))
+    r = screen_property(conn, pid, market)
+    assert r.price == 1250000 and r.price_basis == "asking (listing)"
+    # $1.25M is above the $1.1M single-family range but within 25%: needs 2 signals to be flagged
+    assert r.category == "outside_range" if len(r.signals) >= 2 else r.category == "rejected"
+    market["screens"]["outside_range"]["min_signals"] = 0
+    r = screen_property(conn, pid, market)
+    assert r.passed and r.category == "outside_range" and any("above single_family range" in x for x in r.notes)
+    manual.import_listings(conn, _write(tmp_path / "l2.csv", "tmk,price\n230040050000,2000000\n"))
+    r = screen_property(conn, pid, market)
+    assert not r.passed and any("above single_family range" in x for x in r.failed)
+
+
+def test_leasehold_can_join_shortlist_when_approved(loaded, cfg):
+    conn, _, _ = loaded
+    market = cfg.market("oahu")
+    market["screens"]["leasehold"]["include_in_shortlist"] = True
+    pid = conn.execute("SELECT property_id FROM properties WHERE parcel_id='230040060000'").fetchone()[0]
+    assert screen_property(conn, pid, market).category == "shortlist"
+
+
+def test_worcester_criteria_load(cfg):
+    w = cfg.market("worcester")["screens"]["property_types"]
+    assert (w["single_family"]["price_min"], w["single_family"]["price_max"]) == (150000, 450000)
+    assert w["multi_unit"]["units_max"] == 4 and w["condo"]["price_max"] == 300000
+
+
+def test_assessed_outside_range_never_excludes_without_asking_price(loaded, cfg):
+    conn, _, _ = loaded
+    market = cfg.market("oahu")
+    market["screens"]["property_types"]["single_family"].update(price_min=1_000_000, price_max=2_000_000)
+    pid = conn.execute("SELECT property_id FROM properties WHERE parcel_id='230040050000'").fetchone()[0]
+    r = screen_property(conn, pid, market)  # assessed $700,000, no listing
+    assert r.passed and r.category == "shortlist" and r.range_status == "assessed_outside_range"
+    assert r.price is None and "current asking price" in r.missing
+    assert any("preliminary indicator only" in n for n in r.notes)

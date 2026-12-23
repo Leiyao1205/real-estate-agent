@@ -90,6 +90,10 @@ def ingest_assessment(conn: sqlite3.Connection, path: Path, source_id: str, src:
                 "building_area_sqft": (_num(row.get(fm.get("building_area_sqft"))) if fm.get("building_area_sqft") in df.columns else None, "verified"),
                 "units": (units, "verified"),
                 "project_address": (row.get(fm.get("project_address")) if fm.get("project_address") in df.columns else None, "verified"),
+                "region": (row.get(fm.get("region")) if fm.get("region") in df.columns else None, "calculated"),
+                "neighborhood": (row.get(fm.get("neighborhood")) if fm.get("neighborhood") in df.columns else None, "calculated"),
+                "address_source": (row.get(fm.get("address_source")) if fm.get("address_source") in df.columns else None, "verified"),
+                "unit_number": (row.get(fm.get("unit_number")) if fm.get("unit_number") in df.columns else None, "verified"),
                 "site_addresses": (row.get(fm.get("site_addresses")) if fm.get("site_addresses") in df.columns else None, "verified"),
             }
             if values["tenure"][0] == "unknown":
