@@ -69,6 +69,15 @@ Earlier fix: OWNDAT addr* fields are the owner's mailing address, not the site; 
 - Submarkets: each town; Worcester by ZIP until neighborhood boundaries are chosen. 4-unit (code 111) not loaded.
 - Commands take `--market oahu|worcester`; reports go to reports/<date>/<market>/.
 
+### 2026-12-23: first RentCast request
+
+- 1 request (49 left in the 31-day window): 500 active Honolulu sale listings (434 condo, 40 SF, 11 MF, 15 land).
+- First match pass paired some listings with the wrong condo unit (fuzzy match ignored unit numbers). Fixed:
+  units must match exactly and ambiguous matches are refused. 422 of 500 matched; 78 unmatched (mostly land
+  or addresses not in the parcel data). Price/assessed median 1.01; outliers are leasehold units and new towers
+  whose TY2026 assessment predates the building.
+- Oahu rescreen: 103 shortlist parcels now have an asking price in range; 21 flagged outside range.
+
 Pending:
 - Data gaps, in owner's order: closed sales, asking prices and listing status, comps, condition and
   renovation estimates, buyer preferences. Source investigation runs in a separate thread.

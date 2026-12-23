@@ -44,3 +44,14 @@ def test_letter_suffix_same_lot_is_not_absentee():
     from agent.discovery.screens import is_absentee
     assert not is_absentee("20B HOME ST WORCESTER MA 01609", ["20 HOME ST"])
     assert is_absentee("21 HOME ST WORCESTER MA 01609", ["20 HOME ST"])
+
+
+def test_units_must_match_exactly():
+    from agent.normalize.address import split_unit, address_key
+    assert match_score("1650 Ala Moana Blvd, Apt 3901", "1650 ALA MOANA BLVD APT 901") == 0
+    assert match_score("445 Seaside Ave, Apt 1107", "445 SEASIDE AVE APT 1510") == 0
+    assert match_score("383 Kalaimoku St, Unit 1703", "383 KALAIMOKU ST 1703") >= 92
+    assert match_score("2648 Kuilei St, Apt C-121", "2648 KUILEI ST C121") >= 92
+    assert match_score("756 Iaukea St", "756 IAUKEA ST") >= 92
+    assert match_score("2525 Date St", "2525 DATE ST 1706") == 0  # unit missing on one side
+    assert split_unit(address_key("95-208 MAHELU PL LOT #56"))[1] == "56"

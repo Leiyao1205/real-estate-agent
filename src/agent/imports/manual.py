@@ -76,12 +76,15 @@ def resolve_property(conn: sqlite3.Connection, market_id: str, tmk: str | None, 
         if row:
             return row["property_id"], "address exact"
         house = (k or "").split(" ", 1)[0]
-        best, best_score = None, 0.0
+        best, best_score, n_good = None, 0.0, 0
         for cand in conn.execute("SELECT property_id, address FROM properties WHERE market_id=? AND address_key LIKE ?",
                                  (market_id, f"{house} %")):
             s = match_score(address, cand["address"])
+            n_good += s >= MATCH_THRESHOLD
             if s > best_score:
                 best, best_score = cand["property_id"], s
+        if best and best_score >= MATCH_THRESHOLD and n_good > 1:
+            return None, f"ambiguous: {n_good} parcels match this address"
         if best and best_score >= MATCH_THRESHOLD:
             return best, f"address fuzzy {best_score:.0f}"
         return None, f"no confident address match (best {best_score:.0f})"

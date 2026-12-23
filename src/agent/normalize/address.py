@@ -44,10 +44,38 @@ def address_key(raw: str | None) -> str | None:
     return " ".join(tokens) or None
 
 
+_STREET_TYPES = {"st", "ave", "rd", "dr", "pl", "ln", "blvd", "hwy", "lp", "way", "ct", "cir", "pkwy", "ter",
+                 "loop", "walk", "sq", "trl", "row", "mall"}
+_UNIT_MARKERS = {"#", "apt", "unit", "ste", "suite", "lot", "bldg", "no"}
+
+
+def split_unit(key: str | None) -> tuple[str, str]:
+    """Split a normalized address into (street part, unit). '383 kalaimoku st 1703' and
+    '383 kalaimoku st # 1703' both give unit '1703'; 'c-121' and 'c121' compare equal."""
+    if not key:
+        return "", ""
+    tokens = key.split(" ")
+    if "#" in tokens:
+        i = tokens.index("#")
+        street, rest = tokens[:i], tokens[i + 1:]
+    else:
+        idx = max((i for i, t in enumerate(tokens) if t in _STREET_TYPES and i > 0), default=None)
+        if idx is None:
+            return key, ""
+        street, rest = tokens[:idx + 1], tokens[idx + 1:]
+    unit = "".join(t for t in rest if t not in _UNIT_MARKERS).replace("-", "").lstrip("0")
+    return " ".join(street), unit
+
+
 def match_score(a: str | None, b: str | None) -> float:
     ka, kb = address_key(a), address_key(b)
     if not ka or not kb:
         return 0.0
+    # Units must agree exactly: '1650 Ala Moana Blvd Apt 3901' is not '... Apt 901'.
+    (sa, ua), (sb, ub) = split_unit(ka), split_unit(kb)
+    if ua != ub:
+        return 0.0
+    ka, kb = sa or ka, sb or kb
     # House numbers must agree exactly; fuzzy match only the rest.
     na, nb = ka.split(" ", 1)[0], kb.split(" ", 1)[0]
     # Hawaii house numbers are often hyphenated (98-1234), so compare the whole token.
