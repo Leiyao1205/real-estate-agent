@@ -8,3 +8,14 @@ allocations:
   web_search: 0
   reserve: 7
 expanded_mode_approved: false
+
+# RentCast (owner's account, 2026-12-23). The free tier is 50 requests per billing month; after that
+# RentCast charges $0.20 per request with NO cap on its side, so the cap lives here.
+rentcast:
+  hard_limit_requests: 50        # never exceeded: counted over any rolling 31 days, which covers every
+                                 # billing month whatever day it starts on
+  per_run_limit: 5               # one command can use at most this many
+  retries: 0                     # a failed request is not retried automatically (each retry is billed)
+  allow_paid_overage: false      # requests past the free 50 need the owner's explicit approval
+  cost_per_request_over_free: 0.20
+  auth: keyring                  # keyring (Windows Credential Manager) | proxy (cloud network secret) | env

@@ -19,6 +19,8 @@ from .reporting.build import build
 from . import quality as q
 from datetime import date
 
+MARKET_OPT = typer.Option(None, "--market", help="oahu or worcester (default from settings.yaml)")
+
 app = typer.Typer(add_completion=False, help="Research-only wholesaling research agent (Oahu first).")
 
 
@@ -75,7 +77,8 @@ def _report_ingest(st):
 
 
 @app.command("fetch-worcester")
-def fetch_worcester(skip_download: bool = typer.Option(False, help="Rebuild from the latest raw file only")):
+def fetch_worcester(skip_download: bool = typer.Option(False, help="Rebuild from the latest raw file only"),
+                    reprocess: bool = typer.Option(False, help="Re-read an already loaded file after a mapping fix")):
     """Download Worcester and surrounding-town parcels from MassGIS (free, official API) and ingest them."""
     from .collectors import massgis
     cfg, conn, market = _open("worcester")
@@ -87,13 +90,97 @@ def fetch_worcester(skip_download: bool = typer.Option(False, help="Rebuild from
             path = sorted((raw / "massgis").glob("*.jsonl.gz"))[-1]
         else:
             path = massgis.fetch(raw, market["towns"], lambda n, k: typer.echo(f"  {n}: {k:,} parcels"))
-        st = massgis.ingest(conn, path, "massgis_parcels", src, market["market_id"])
+        st = massgis.ingest(conn, path, "massgis_parcels", src, market["market_id"], reprocess=reprocess)
     except Exception:
         store.finish_job(conn, job, "failed", traceback.format_exc())
         typer.secho("Worcester fetch failed; see the jobs table.", fg="red")
         raise typer.Exit(1)
     store.finish_job(conn, job, "succeeded")
     typer.echo(", ".join(f"{k} {v:,}" for k, v in st.items()))
+
+
+def _rentcast(cfg, conn, job_id=None):
+    from .providers import rentcast as rc
+    rcfg = cfg.budgets["rentcast"]
+
+    def allowed():
+        cfg.check_kill_switch()
+        cfg.require_approved("rentcast")
+    gate = rc.UsageGate(conn, rcfg, job_id=job_id)
+    import os
+    auth = os.environ.get("RENTCAST_AUTH") or rcfg.get("auth", "keyring")  # cloud sessions run with RENTCAST_AUTH=proxy
+    return rc.RentCastClient(conn, gate, cfg.root / "data" / "raw" / "rentcast", auth, allowed), gate
+
+
+@app.command("rentcast-set-key")
+def rentcast_set_key():
+    """Store the RentCast API key in this computer's credential store (Windows Credential Manager).
+    The key is typed into a hidden prompt; it is never shown, logged or saved in the project."""
+    import getpass
+
+    import keyring
+    from .providers.rentcast import KEYRING_SERVICE, KEYRING_USER
+    key = getpass.getpass("RentCast API key (input hidden): ").strip()
+    if not key:
+        typer.secho("No key entered; nothing saved.", fg="yellow")
+        raise typer.Exit(1)
+    keyring.set_password(KEYRING_SERVICE, KEYRING_USER, key)
+    typer.echo("Saved to the system credential store.")
+
+
+@app.command("rentcast-usage")
+def rentcast_usage():
+    """Show RentCast requests used in the last 31 days against the hard limit."""
+    cfg, conn, _ = _open()
+    _, gate = _rentcast(cfg, conn)
+    typer.echo(f"RentCast: {gate.used()} of {gate.limit} requests used in the last 31 days; {gate.remaining()} left. "
+               f"Per-run limit {gate.per_run}. Paid overage allowed: {gate.allow_overage}.")
+
+
+@app.command("rentcast-listings")
+def rentcast_listings(market_id: str = MARKET_OPT,
+                      city: str = typer.Option(..., help="City as RentCast spells it, e.g. Honolulu"),
+                      state: str = typer.Option("HI"),
+                      pages: int = typer.Option(1, help="Requests to spend (500 listings each). Each one counts."),
+                      status: str = typer.Option("Active")):
+    """Fetch sale listings from RentCast (counts against the hard limit) and match them to parcels."""
+    import csv as _csv
+
+    from .providers.rentcast import MissingKey, UsageLimitReached
+    cfg, conn, market = _open(market_id)
+    job = store.start_job(conn, "rentcast_listings")
+    client, gate = _rentcast(cfg, conn, job)
+    typer.echo(f"Before: {gate.remaining()} RentCast requests left in the 31-day window.")
+    rows, total = [], None
+    try:
+        for page in range(pages):
+            body, headers, cached = client.sale_listings(city, state, status=status, offset=page * 500)
+            total = headers.get("x-total-count") or headers.get("X-Total-Count") or total
+            items = body if isinstance(body, list) else body.get("data", [])
+            typer.echo(f"  page {page + 1}: {len(items)} listings{' (saved copy, no request used)' if cached else ''}")
+            for it in items:
+                addr = " ".join(x for x in (it.get("addressLine1"), it.get("addressLine2")) if x)
+                rows.append({"tmk": "", "address": addr or it.get("formattedAddress") or "", "price": it.get("price"),
+                             "days_on_market": it.get("daysOnMarket"), "status": it.get("status"),
+                             "url": "", "notes": f"RentCast id {it.get('id')}; MLS {it.get('mlsNumber') or 'n/a'}; "
+                                                 f"listed {str(it.get('listedDate') or '')[:10]}; type {it.get('propertyType')}"})
+            if len(items) < 500:
+                break
+    except (UsageLimitReached, MissingKey) as exc:
+        store.finish_job(conn, job, "failed", str(exc))
+        typer.secho(str(exc), fg="red")
+        raise typer.Exit(1)
+    out = cfg.root / "data" / "processed" / market["market_id"] / f"rentcast_listings_{date.today().isoformat()}_{city.lower()}.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w", newline="", encoding="utf-8") as fh:
+        w = _csv.DictWriter(fh, fieldnames=["tmk", "address", "price", "days_on_market", "status", "url", "notes"])
+        w.writeheader()
+        w.writerows([r for r in rows if r["price"]])
+    st = manual.import_listings(conn, out, market["market_id"], source_id="rentcast")
+    store.finish_job(conn, job, "succeeded")
+    typer.echo(f"Listings: {len(rows)} received (RentCast total {total or 'unknown'}); matched {st.imported}, "
+               f"unmatched {len(st.unmatched)}, invalid {len(st.invalid)}, already had {st.duplicates}.")
+    typer.echo(f"After: {gate.remaining()} RentCast requests left.")
 
 
 @app.command("fetch-oahu")
@@ -130,9 +217,6 @@ def import_cmd(kind: str = typer.Argument(..., help="listings or sales"), file: 
     typer.echo(f"Imported {st.imported}, duplicates {st.duplicates}, unmatched {len(st.unmatched)}, invalid {len(st.invalid)}")
     for line, why in (st.unmatched + st.invalid)[:15]:
         typer.echo(f"  line {line}: {why}")
-
-
-MARKET_OPT = typer.Option(None, "--market", help="oahu or worcester (default from settings.yaml)")
 
 
 @app.command()

@@ -104,13 +104,14 @@ def _zip5(z: Any) -> str | None:
 
 
 def ingest(conn, path: Path, source_id: str, src: dict[str, Any], market_id: str = "worcester",
-           today: date | None = None) -> dict[str, int]:
+           today: date | None = None, reprocess: bool = False) -> dict[str, int]:
+    """reprocess=True re-reads an already loaded file (after a mapping fix); unchanged values are no-ops."""
     today = today or date.today()
     stats = {"rows": 0, "properties": 0, "observations": 0, "sales": 0, "sales_rejected_dates": 0, "skipped": 0}
     with conn:
         store.ensure_source(conn, source_id, src)
         record_id, is_new = store.register_record(conn, source_id, store.sha256_file(path), str(path), 0, False)
-        if not is_new:
+        if not is_new and not reprocess:
             stats["already_loaded"] = 1
             return stats
         seen: set[str] = set()
@@ -144,7 +145,10 @@ def ingest(conn, path: Path, source_id: str, src: dict[str, Any], market_id: str
                     "units": (units if ptype == "multi_unit" else None, "calculated", "high"),
                     "tenure": ("fee_simple", "assumption", "medium"),
                     "assessed_land": (land, "verified", None),
-                    "assessed_building": (bldg, "verified", None),
+                    # Town pages show "Improvements" = main building + extra features/outbuildings
+                    # (owner's check 2026-12-23: every mismatch equalled OTHER_VAL). Keep all three.
+                    "assessed_building": ((bldg or 0) + (other or 0) if bldg is not None else None, "calculated", "high"),
+                    "assessed_building_main": (bldg, "verified", None),
                     "assessed_other": (other, "verified", None),
                     "assessed_total": (total, "verified", None),
                     "year_built": (r.get("YEAR_BUILT") or None, "verified", None),

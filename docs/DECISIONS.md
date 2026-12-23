@@ -24,4 +24,7 @@
 | 2026-12-23 | Owner's 20-parcel check: address 17/20, owner 19/20, values and tenure 20/20 | Owner | Causes fixed: multi-address lots, missing unit/lot labels, leading zeros, trustee duplicate |
 | 2026-12-23 | Approve MassGIS Level 3 parcels for Worcester + 9 surrounding towns | Design | Free official state service; latest recorded sale gives Worcester-area sales history at $0 |
 | 2026-12-23 | A building value of $0 on a residential parcel is a note to check, not a "dated improvements" signal | Design | Found at top of Worcester ranking |
+| 2026-12-23 | Worcester improvements = MassGIS BLDG_VAL + OTHER_VAL (matches Vision "Improvements"); parts kept separately | Owner check | 9/9 building mismatches had extra features; one Auburn parcel matched building-only |
+| 2026-12-23 | RentCast approved with a hard cap: 50 requests per rolling 31 days, 5 per run, no retries, attempts counted before sending | Owner | Owner: "make sure the usage is kept to a limit" |
+| 2026-12-23 | RentCast key: Windows Credential Manager locally; cloud network secret in sessions; never in repo, logs or DB | Design | |
 

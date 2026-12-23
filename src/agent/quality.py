@@ -48,6 +48,10 @@ WORCESTER_CAVEATS = [
     "until checked. Earlier sales of the same parcel are not in this source.",
     "- Property type comes from the Massachusetts use code (101 single-family, 102 condo, 104 two-family, "
     "105 three-family). Four-unit buildings use code 111 (4-8 units) and are not loaded yet.",
+    "- Assessed improvements = main building + extra features/outbuildings (MassGIS BLDG_VAL + OTHER_VAL), which is "
+    "the 'Improvements' figure on Vision (gis.vgsi.com) assessor pages; the two parts are also kept separately. "
+    "Owner's check 2026-12-23: all 9 building-value mismatches had extra features; one Auburn parcel matched the "
+    "main-building figure instead, so compare both columns for Auburn.",
     "- Tenure is assumed fee simple (residential leasehold is rare in Massachusetts); confidence medium.",
     "- Worcester city neighborhoods are not defined yet; ZIP code stands in as a provisional neighborhood.",
 ]
@@ -94,7 +98,8 @@ def quality_report(conn: sqlite3.Connection, market_id: str = "oahu") -> tuple[s
                               FROM source_records sr JOIN sources s USING(source_id) WHERE sr.is_demo=0
                               GROUP BY s.name ORDER BY retrieved DESC""").fetchall()
     taxyrs = conn.execute("SELECT effective_date, COUNT(*) FROM observations WHERE field='assessed_land' AND superseded=0 GROUP BY 1").fetchall()
-    ver = conn.execute("SELECT field, SUM(matches), COUNT(*) FROM verification_checks GROUP BY field").fetchall()
+    ver = conn.execute("SELECT v.field, SUM(v.matches), COUNT(*) FROM verification_checks v JOIN properties p "
+                       "USING(property_id) WHERE p.market_id=? GROUP BY v.field", (market_id,)).fetchall()
 
     pct = lambda n: f"{n:,} ({n / total:.1%})"
     lines = [f"# Data quality report, {date.today().isoformat()}", "", f"Live properties: **{total:,}**", "",
@@ -166,5 +171,7 @@ def import_verification(conn: sqlite3.Connection, path: Path) -> tuple[int, dict
                              (int(row["property_id"]), fld, row.get(our[fld]), 1 if v == "Y" else 0,
                               row.get("notes") or None, utcnow(), path.name))
                 n += 1
-    rates = {f: (m, c) for f, m, c in conn.execute("SELECT field, SUM(matches), COUNT(*) FROM verification_checks GROUP BY field")}
+    rates = {f: (m, c) for f, m, c in conn.execute(
+        "SELECT v.field, SUM(v.matches), COUNT(*) FROM verification_checks v WHERE v.sample_file=? GROUP BY v.field",
+        (path.name,))}
     return n, rates

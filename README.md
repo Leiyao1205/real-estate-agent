@@ -79,6 +79,24 @@ Where to look on the official page:
   last sale price, current asking price, estimated as-is value, estimated ARV, estimated renovation cost,
   maximum allowable offer, negotiated purchase price (view `property_price_fields`).
 
+## RentCast (owner's account; hard usage limit)
+
+RentCast charges $0.20 per request after 50 a month and has no cap of its own, so the agent enforces one
+(`config/budgets.yaml`, `rentcast`): at most 50 requests in any rolling 31 days (covers every billing month),
+at most 5 per command, no automatic retries, every attempt counted before it is sent (failures too), and the
+kill switch and source approval checked before each request. Same-day repeats are served from the saved response.
+
+On your Windows PC, store the key once in Windows Credential Manager (hidden prompt, never saved in the project):
+
+```powershell
+agent rentcast-set-key
+agent rentcast-usage                                  # used / left
+agent rentcast-listings --market oahu --city Honolulu # 1 request = up to 500 active listings
+```
+
+In a Claude cloud session the key is a network secret for `api.rentcast.io` (header `X-Api-Key`), which the
+session's proxy adds to requests; the code never sees it (`RENTCAST_AUTH=proxy`).
+
 ## Safety controls
 
 - **Kill switch:** set `enabled: false` in `config/settings.yaml`, or create an empty file named `STOP` in the

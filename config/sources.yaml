@@ -89,4 +89,14 @@ sources:
     access: agent fetch-worcester
     approved: true
     verified_on: 2026-12-23
+  rentcast:
+    name: RentCast API (property records, sale listings)
+    url: https://api.rentcast.io/v1
+    terms: Owner's account. Free tier 50 requests per month, then $0.20 each with no provider-side cap; the agent's
+      gate (config/budgets.yaml rentcast) blocks request 51. Comps from its value estimates are listings, not closed
+      sales, and are never stored as transactions.
+    cost_per_call: 0.20
+    access: agent rentcast-* commands, through the usage gate only
+    approved: true
+    verified_on: 2026-12-23
 

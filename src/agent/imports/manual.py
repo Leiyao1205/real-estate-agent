@@ -88,11 +88,12 @@ def resolve_property(conn: sqlite3.Connection, market_id: str, tmk: str | None, 
     return None, "row has neither tmk nor address"
 
 
-def import_listings(conn: sqlite3.Connection, path: Path, market_id: str = "oahu") -> ImportStats:
+def import_listings(conn: sqlite3.Connection, path: Path, market_id: str = "oahu",
+                    source_id: str = "manual_listings") -> ImportStats:
     df = pd.read_csv(path, dtype=str)
     stats = ImportStats()
     with conn:
-        record_id, _ = store.register_record(conn, "manual_listings", store.sha256_file(path), str(path), len(df))
+        record_id, _ = store.register_record(conn, source_id, store.sha256_file(path), str(path), len(df))
         for i, raw in enumerate(df.to_dict("records"), start=2):
             try:
                 row = ListingRow(**_clean(raw))

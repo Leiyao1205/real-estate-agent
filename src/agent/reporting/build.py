@@ -89,6 +89,7 @@ def _cand_table(c: pd.DataFrame) -> pd.DataFrame:
         "Investment score needs": g("investment_missing").map(_join_list),
         "Assessed land ($)": num("assessed_land_value"),
         "Assessed improvements ($)": num("assessed_improvement_value"),
+        "of which extra features/outbuildings ($)": num("assessed_other"),
         "Total assessed ($)": num("total_assessed_value"),
         "Assessment tax year": g("assessment_tax_year"),
         "Last sale price ($)": num("last_sale_price"),
