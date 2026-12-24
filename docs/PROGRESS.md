@@ -89,6 +89,9 @@ Earlier fix: OWNDAT addr* fields are the owner's mailing address, not the site; 
   Since 1 Jan 2024: 15,649 valid sales. 2025 valid land-and-building medians: single family $1.24M (1,673),
   condo $565k (3,199), close to published island medians.
 - Each parcel also gets its last recorded transfer date (any deed, priced or not): 316,932 parcels.
+- City answered the code question (full code list + email): 0A/0B valid; CV/HX/blank unknown. Applied with
+  `agent import-city-sales <file> --reclassify`: 8,238 sales changed (mostly 7D to unknown, 33 to not valid).
+  Now 320,326 valid, 344,097 not, 266,495 unknown.
 - Rescreened Oahu: long ownership now measured from real sale dates. Verification sample adds a last-sale column.
 
 Pending:
@@ -101,7 +104,7 @@ Pending:
 
 - Open-data assessments are TY2026; official pages already show TY2027.
 - Condo unit addresses are not in the open data.
-- City sales: codes with a letter suffix (7B, 0A...) are not in the layout; the number decides. Leasehold and lease-fee sales must not be used as fee-simple comps (sale_type column).
+- City sales: 7D (unable to verify) is treated as unknown by the agent's choice. Leasehold and lease-fee sales must not be used as fee-simple comps (sale_type column).
 - Zoning (SEPARATIONS) is old; property type confidence is medium.
 - Tenure is inferred from owner types; confidence medium.
 - The signal count is a sort key, not a validated score.

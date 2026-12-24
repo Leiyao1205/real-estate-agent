@@ -18,6 +18,11 @@ def test_validity_codes():
     assert classify_validity("0B")[0] == 1
     assert classify_validity("4")[0] == 0
     assert classify_validity("7B")[0] == 0
+    assert classify_validity("0A")[0] == 1
+    assert classify_validity("33")[0] == 0
+    assert classify_validity("5B")[0] == 0
+    assert classify_validity("7D")[0] is None
+    assert classify_validity("HX")[0] is None
     assert classify_validity("8")[0] == 0
     assert classify_validity("CV")[0] is None
     assert classify_validity("")[0] is None

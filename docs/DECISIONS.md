@@ -29,3 +29,4 @@
 | 2026-12-23 | RentCast key: Windows Credential Manager locally; cloud network secret in sessions; never in repo, logs or DB | Design | |
 | 2026-12-24 | Oahu sales history from the City sales file (records request); arm's length taken from the City's validity code (0/10/11/12/X valid, 1-9 not, CV/HX/blank unknown) | Owner + Design | Raw code, sale type and instrument kept on every sale |
 | 2026-12-24 | Report sales sheet shows the market's last 24 months only (all sales stay in the DB) | Design | ~930k rows would exceed a usable sheet |
+| 2026-12-24 | Apply the City's full validity code list: 0A/0B valid (City email), CV/HX/blank unknown (City email), 33 not valid, 7D unknown | City + Design | 7D means unverified, not invalid; 0B kept valid per City even though unverified |

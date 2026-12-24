@@ -13,5 +13,17 @@ Dept. of Finance "SALES DATA LAYOUT" sheet, last saved 2019). Fixed width, 50 by
 | 36-37 | Instrument | A agreement of sale on fee, D fee conveyance, L lease, M agreement of sale on lease |
 | 38-39 | Validity | 0 valid; 1 additional parcels; 10/11/12 valid with multiple buildings/classes/parcels; 2 not open market; 3 changed after sale; 4 related parties; 5 liquidation or forced sale; 6 abnormal financing; 7 other; 8 developer sale; 9 lease fee; 99 duplicate; CV/HX CAMA sales history; X valid sales history |
 
-How the agent uses it: valid codes set arm's length yes, 1-9 set no, CV/HX/blank leave it unknown, 99 rows are
-skipped. Letter suffixes not in the layout (7B, 0A, 9A...) are judged by their number and kept raw.
+## Validity code list (City, received 2026-12-24)
+
+The City sent its full code list (data/raw/oahu/city_sales/Validation_Codes.docx) and answered by email that 0A and 0B
+count as valid open-market sales, and that CV, HX and blank should be treated as unknown (appraisers sometimes forgot
+to pick a code).
+
+| Agent treats as | Codes |
+|---|---|
+| Valid (arm's length yes) | 0 valid; 0A price adjusted; 0B City unable to verify; 10, 11, 12 valid with multiple buildings/classes/parcels; X valid, converted from MAS |
+| Not valid (arm's length no) | 1, 1A deed restriction, 1B agreement of sale, 1C special assessment, 1D government restrictions; 2; 3, 33 changed after sale; 4, 4A nonprofit, 4B exchange, 4C partial interest; 5, 5A condemnation, 5B foreclosure, 5C court order; 6; 7, 7A nominal, 7B no price or conveyance tax, 7C no price exempt, 7S short sale; 8 developer; 9 lease fee, 9A subject to lease |
+| Unknown | CV, HX, blank; 7D unable to verify (agent's choice: not verified is not the same as not open-market) |
+| Skipped | 99 duplicate |
+
+Any price under $1,000 is marked not arm's length regardless of code.

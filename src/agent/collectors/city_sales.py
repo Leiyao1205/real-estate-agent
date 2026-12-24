@@ -4,8 +4,8 @@ Fixed-width, 50 bytes per line (layout from the Dept. of Finance 'SALES DATA LAY
   1     island ('1' = Oahu)        2-13  TMK: zone, section, plat(3), parcel(3), CPR(4)
   14-23 sale date dd-MON-yy        24    sale type    26-35 amount (whole dollars)
   36-37 instrument                 38-39 validity code
-Validity codes decide arm's length; codes with a letter suffix (e.g. '7B', '0A') are not in the layout,
-so the number decides and the raw code is kept.
+Validity codes decide arm's length using the City's full code list (see VALID / INVALID / UNKNOWN);
+the raw code is kept on every sale.
 """
 from __future__ import annotations
 
@@ -19,25 +19,51 @@ from ..db import store
 
 SALE_TYPES = {"1": "land_only", "2": "land_and_building", "3": "lease_fee", "4": "leasehold", "5": "building_only"}
 INSTRUMENTS = {"A": "as_on_fee", "D": "fee_conveyance", "L": "lease", "M": "as_on_lease"}
-INVALID = {"1": "involved additional parcels", "2": "not open market", "3": "property changed after sale",
-           "4": "related individuals or corporations", "5": "liquidation or forced sale", "6": "abnormal financing",
-           "7": "other reasons (City)", "8": "developer sale", "9": "lease fee sale"}
-VALID = {"0": "City: valid sale", "10": "City: valid sale, multiple buildings", "11": "City: valid sale, multiple classes",
-         "12": "City: valid sale, multiple parcels", "X": "City: valid (sales history)"}
+# Validity codes from the City's code list (Validation_Codes.docx, received 2026-12-24) and its email answers:
+# 0A and 0B count as valid open-market sales; CV, HX and blank mean the sale was never coded (unknown).
+VALID = {"0": "valid sale", "0A": "valid sale, price adjusted", "0B": "valid sale, City unable to verify",
+         "10": "valid sale with multiple buildings", "11": "valid sale with multiple classes",
+         "12": "valid sale with multiple parcels", "X": "valid sale (converted from MAS)"}
+INVALID = {"1": "involved additional parcels", "1A": "subject to deed restriction", "1B": "subject to agreement of sale",
+           "1C": "subject to special assessment", "1D": "government restrictions", "2": "not open market",
+           "3": "changed after sale, single building", "33": "changed after sale, multiple buildings/classes/TMKs",
+           "4": "related individuals or corporations", "4A": "nonprofit institution", "4B": "property exchange",
+           "4C": "partial interest", "5": "liquidation or forced sale", "5A": "condemnation", "5B": "foreclosure",
+           "5C": "judicial order, decree or proceeding", "6": "abnormal financing", "7": "other reasons",
+           "7A": "nominal consideration", "7B": "no sale price or conveyance tax", "7C": "no sale price, exempt from conveyance tax",
+           "7S": "short sale", "8": "developer sale", "9": "lease fee", "9A": "subject to lease"}
+# Not coded either way: CV/HX are converted records the City says to treat as unknown; 7D means the City could not
+# verify the sale, which says nothing about whether it was open-market, so it stays unknown too.
+UNKNOWN = {"": "City left the validity code blank", "CV": "converted MAS sale, validity never coded",
+           "HX": "converted MAS sale history, validity never coded", "7D": "City unable to verify (code 7D)"}
 
 
 def classify_validity(code: str) -> tuple[int | None, str]:
     code = code.strip().upper()
-    if not code or code in ("CV", "HX"):
-        return None, "City has not coded this sale's validity" if not code else "City CAMA sales history (validity not coded)"
     if code in VALID:
-        return 1, VALID[code]
-    base = code.rstrip("ABCDEFGHIJKLMNOPQRSTUVWYZ") or code
-    if base in VALID:
-        return 1, VALID[base] + f" (code {code})"
-    if base in INVALID:
-        return 0, f"City: {INVALID[base]} (code {code})"
+        return 1, f"City: {VALID[code]} (code {code})"
+    if code in INVALID:
+        return 0, f"City: {INVALID[code]} (code {code})"
+    if code in UNKNOWN:
+        return None, f"City: {UNKNOWN[code]}"
     return None, f"unrecognized City validity code {code}"
+
+
+def reclassify(conn: sqlite3.Connection) -> dict[str, int]:
+    """Re-apply the code table to sales already loaded from the City file (after a code-table change)."""
+    stats: dict[str, int] = defaultdict(int)
+    ids = [r[0] for r in conn.execute("SELECT record_id FROM source_records WHERE source_id='city_sales_oahu'")]
+    with conn:
+        for tid, code, price, old in conn.execute(
+                f"SELECT transaction_id, COALESCE(validity_code, ''), price, arms_length FROM transactions "
+                f"WHERE record_id IN ({','.join('?' * len(ids))})", ids).fetchall():
+            flag, reason = classify_validity(code)
+            if price < 1000:
+                flag, reason = 0, "nominal price (under $1,000)"
+            conn.execute("UPDATE transactions SET arms_length=?, arms_length_reason=? WHERE transaction_id=?",
+                         (flag, reason, tid))
+            stats["changed" if flag != old else "unchanged"] += 1
+    return dict(stats)
 
 
 def _date(s: str) -> str | None:

@@ -27,9 +27,8 @@ OAHU_CAVEATS = [
               "- Tenure is inferred: a parcel is marked leasehold when any owner row is a lessee. Confidence medium.",
               "- Property type comes from zoning (last valued 2009) plus the CPR unit number. Confidence medium.",
               "- Sales history comes from the City's sales file (records request, received 2026-12-24; sales 1984 to Nov 2026). "
-              "Arm's length follows the City's own validity code: 0, 10, 11, 12 and X are valid; 1 to 9 are not; "
-              "CV, HX and blank mean the City never coded it (shown as unknown). Codes with a letter suffix (e.g. 7B) "
-              "are not in the City's layout, so the number decides. Leasehold and lease-fee sales are tagged by sale type "
+              "Arm's length follows the City's validity code list (received 2026-12-24): 0, 0A, 0B, 10, 11, 12 and X are valid; "
+              "1-9 with their letter variants and 33 are not; CV, HX, blank and 7D (City unable to verify) are unknown. Leasehold and lease-fee sales are tagged by sale type "
               "and must not be used as fee-simple comps. 21 malformed rows in the City file were skipped.",
               "- Addresses come first from the City's location-address table (PropertyReportInfo 'CPR Unit', tax year "
               "2024), which matched the official parcel page on every parcel checked, including condo unit numbers. "

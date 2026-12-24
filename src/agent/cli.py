@@ -100,7 +100,8 @@ def fetch_worcester(skip_download: bool = typer.Option(False, help="Rebuild from
 
 
 @app.command("import-city-sales")
-def import_city_sales(path: Path = typer.Argument(..., help="Sales.txt from the City's records request")):
+def import_city_sales(path: Path = typer.Argument(..., help="Sales.txt from the City's records request"),
+                      reclassify: bool = typer.Option(False, help="Re-apply the validity code table to loaded sales")):
     """Load the City's Oahu sales history (sale dates, prices, deed type, City validity code)."""
     from .collectors import city_sales
     cfg, conn, market = _open("oahu")
@@ -108,6 +109,8 @@ def import_city_sales(path: Path = typer.Argument(..., help="Sales.txt from the 
     job = store.start_job(conn, "import_city_sales")
     try:
         st = city_sales.ingest(conn, path, "city_sales_oahu", src, market["market_id"])
+        if reclassify:
+            st.update(city_sales.reclassify(conn))
     except Exception:
         store.finish_job(conn, job, "failed", traceback.format_exc())
         typer.secho("City sales import failed; see the jobs table.", fg="red")
