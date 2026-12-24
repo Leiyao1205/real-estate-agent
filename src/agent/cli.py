@@ -99,6 +99,23 @@ def fetch_worcester(skip_download: bool = typer.Option(False, help="Rebuild from
     typer.echo(", ".join(f"{k} {v:,}" for k, v in st.items()))
 
 
+@app.command("import-city-sales")
+def import_city_sales(path: Path = typer.Argument(..., help="Sales.txt from the City's records request")):
+    """Load the City's Oahu sales history (sale dates, prices, deed type, City validity code)."""
+    from .collectors import city_sales
+    cfg, conn, market = _open("oahu")
+    src = cfg.require_approved("city_sales_oahu")
+    job = store.start_job(conn, "import_city_sales")
+    try:
+        st = city_sales.ingest(conn, path, "city_sales_oahu", src, market["market_id"])
+    except Exception:
+        store.finish_job(conn, job, "failed", traceback.format_exc())
+        typer.secho("City sales import failed; see the jobs table.", fg="red")
+        raise typer.Exit(1)
+    store.finish_job(conn, job, "succeeded")
+    typer.echo(", ".join(f"{k} {v:,}" for k, v in st.items()))
+
+
 def _rentcast(cfg, conn, job_id=None):
     from .providers import rentcast as rc
     rcfg = cfg.budgets["rentcast"]

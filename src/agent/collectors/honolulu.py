@@ -12,7 +12,7 @@ Verified on 2026-12-20 (data spike):
   Address Points (Cadastral_2020 layer 3) site addresses by 8-digit tmk. A lot can have several points
                         (ohana units, multi-building condos) and nothing says which is the City's primary one.
 Note: OWNDAT's addrnum/addrstreet fields are the owner's structured MAILING address, not the site.
-No sales prices or dates exist in these tables; sales stay a manual import.
+No sales prices or dates exist in these tables; Oahu sales come from the City sales file (collectors/city_sales.py).
 Terms: the portal carries a disclaimer only (no named license, accuracy not guaranteed).
 """
 from __future__ import annotations

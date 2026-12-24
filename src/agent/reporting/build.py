@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -213,12 +213,15 @@ def build(conn: sqlite3.Connection, out_dir: Path, market_name: str, top_n: int 
         "Data": merged["is_demo"].map(lambda d: "DEMO (not real)" if int(d) else "live"),
     })
 
+    since = (date.today() - timedelta(days=730)).isoformat()
     sales = pd.DataFrame([dict(r) for r in conn.execute("""
-        SELECT p.parcel_id AS TMK, p.address AS Address, t.sale_date AS "Sale date", t.price AS "Price ($)",
-               t.deed_ref AS "Deed ref",
+        SELECT p.parcel_id AS "Parcel", p.address AS Address, t.sale_date AS "Sale date", t.price AS "Price ($)",
+               t.sale_type AS "Sale type", t.instrument AS "Instrument", t.validity_code AS "City validity code",
                CASE t.arms_length WHEN 1 THEN 'yes' WHEN 0 THEN 'no' ELSE 'unknown' END AS "Arm's length",
-               t.arms_length_reason AS "Reason"
-        FROM transactions t JOIN properties p ON p.property_id = t.property_id ORDER BY t.sale_date DESC""")])
+               t.arms_length_reason AS "Reason", t.deed_ref AS "Deed ref"
+        FROM transactions t JOIN properties p ON p.property_id = t.property_id
+        WHERE p.market_id = ? AND t.sale_date >= ?
+        ORDER BY t.sale_date DESC""", (market_id, since))])
     sources = pd.DataFrame([dict(r) for r in conn.execute("""
         SELECT sr.source_id AS Source, s.name AS Name, sr.retrieved_at AS Retrieved, sr.row_count AS Rows,
                sr.file_path AS File, CASE sr.is_demo WHEN 1 THEN 'DEMO' ELSE 'live' END AS Data, s.terms AS Terms
@@ -251,8 +254,8 @@ def build(conn: sqlite3.Connection, out_dir: Path, market_name: str, top_n: int 
         (submarkets if not submarkets.empty else pd.DataFrame({"Note": ["No submarket data"]})).to_excel(
             xw, sheet_name="Submarkets", index=False)
         prop_db.to_excel(xw, sheet_name="Property database", index=False)
-        (sales if not sales.empty else pd.DataFrame({"Note": ["No sales imported yet"]})).to_excel(
-            xw, sheet_name="Imported sales", index=False)
+        (sales if not sales.empty else pd.DataFrame({"Note": ["No sales in the last 24 months"]})).to_excel(
+            xw, sheet_name="Sales, last 24 months", index=False)
         sources.to_excel(xw, sheet_name="Source log", index=False)
     _format(xlsx, demo_present, {sheet: len(tables[k]) for k, sheet in CANDIDATE_SHEETS.items()})
 

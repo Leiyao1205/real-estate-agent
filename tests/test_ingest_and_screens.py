@@ -154,7 +154,7 @@ def test_report_and_decision_roundtrip(conn, cfg, tmp_path):
     import openpyxl
     wb = openpyxl.load_workbook(paths.xlsx)
     assert wb.sheetnames == ["Dashboard", "Candidates", "Outside price range", "Leasehold research", "Submarkets",
-                             "Property database", "Imported sales", "Source log"]
+                             "Property database", "Sales, last 24 months", "Source log"]
     ws = wb["Candidates"]
     headers = [c.value for c in ws[1]]
     pid = ws.cell(2, headers.index("Property ID") + 1).value

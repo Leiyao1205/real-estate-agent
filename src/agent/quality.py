@@ -20,13 +20,17 @@ import pandas as pd
 from .db.connection import utcnow
 
 QPUB = "https://qpublic.schneidercorp.com/Application.aspx?AppID=1045&PageTypeID=4&KeyValue={parid}"
-CHECK_FIELDS = ["address", "owner", "assessed_land", "assessed_building", "tenure"]
+CHECK_FIELDS = ["address", "owner", "assessed_land", "assessed_building", "tenure", "last_sale"]
 
 
 OAHU_CAVEATS = [
               "- Tenure is inferred: a parcel is marked leasehold when any owner row is a lessee. Confidence medium.",
               "- Property type comes from zoning (last valued 2009) plus the CPR unit number. Confidence medium.",
-              "- No sale prices or dates exist in the City tables; sales come only from manual imports.",
+              "- Sales history comes from the City's sales file (records request, received 2026-12-24; sales 1984 to Nov 2026). "
+              "Arm's length follows the City's own validity code: 0, 10, 11, 12 and X are valid; 1 to 9 are not; "
+              "CV, HX and blank mean the City never coded it (shown as unknown). Codes with a letter suffix (e.g. 7B) "
+              "are not in the City's layout, so the number decides. Leasehold and lease-fee sales are tagged by sale type "
+              "and must not be used as fee-simple comps. 21 malformed rows in the City file were skipped.",
               "- Addresses come first from the City's location-address table (PropertyReportInfo 'CPR Unit', tax year "
               "2024), which matched the official parcel page on every parcel checked, including condo unit numbers. "
               "Parcels created after 2024 fall back to City address points written as the parcel pages write them; "
@@ -146,7 +150,7 @@ def write_sample(conn: sqlite3.Connection, path: Path, n: int = 20, seed: int | 
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["property_id", "tmk", "official_page", "our_address", "our_owner", "our_assessed_land",
-                    "our_assessed_building", "our_tenure", "our_tax_year"] + [f"{f}_matches (Y/N)" for f in CHECK_FIELDS] + ["notes"])
+                    "our_assessed_building", "our_tenure", "our_tax_year", "our_last_sale"] + [f"{f}_matches (Y/N)" for f in CHECK_FIELDS] + ["notes"])
         for pid in chosen:
             p = conn.execute("SELECT parcel_id, address FROM properties WHERE property_id=?", (pid,)).fetchone()
             rows = list(conn.execute(
@@ -158,9 +162,12 @@ def write_sample(conn: sqlite3.Connection, path: Path, n: int = 20, seed: int | 
                 owners = "; ".join(json.loads(owners))
             addr = p["address"] or (f"{f['project_address']} (exact address not in open data; read it on the official page)"
                                     if f.get("project_address") else "UNKNOWN")
+            sale = conn.execute("SELECT sale_date, price, arms_length FROM transactions WHERE property_id=? "
+                                "ORDER BY sale_date DESC, price DESC LIMIT 1", (pid,)).fetchone()
+            last = (f"{sale['sale_date']} ${sale['price']:,.0f}" if sale else "none on file")
             w.writerow([pid, f.get("tmk_display"), (QPUB.format(parid=p["parcel_id"]) if market_id == "oahu" else "town assessor's online database (search by address)"), addr,
                         owners, f.get("assessed_land"), f.get("assessed_building"),
-                        f.get("tenure") or "UNKNOWN", year] + [""] * (len(CHECK_FIELDS) + 1))
+                        f.get("tenure") or "UNKNOWN", year, last] + [""] * (len(CHECK_FIELDS) + 1))
     return path
 
 
@@ -168,7 +175,8 @@ def import_verification(conn: sqlite3.Connection, path: Path) -> tuple[int, dict
     df = pd.read_csv(path, dtype=str, keep_default_na=False)
     n = 0
     our = {"address": "our_address", "owner": "our_owner", "assessed_land": "our_assessed_land",
-           "assessed_building": "our_assessed_building", "tenure": "our_tenure"}
+           "assessed_building": "our_assessed_building", "tenure": "our_tenure",
+           "last_sale": "our_last_sale"}
     with conn:
         for _, row in df.iterrows():
             for fld in CHECK_FIELDS:

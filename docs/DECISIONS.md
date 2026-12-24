@@ -27,4 +27,5 @@
 | 2026-12-23 | Worcester improvements = MassGIS BLDG_VAL + OTHER_VAL (matches Vision "Improvements"); parts kept separately | Owner check | 9/9 building mismatches had extra features; one Auburn parcel matched building-only |
 | 2026-12-23 | RentCast approved with a hard cap: 50 requests per rolling 31 days, 5 per run, no retries, attempts counted before sending | Owner | Owner: "make sure the usage is kept to a limit" |
 | 2026-12-23 | RentCast key: Windows Credential Manager locally; cloud network secret in sessions; never in repo, logs or DB | Design | |
-
+| 2026-12-24 | Oahu sales history from the City sales file (records request); arm's length taken from the City's validity code (0/10/11/12/X valid, 1-9 not, CV/HX/blank unknown) | Owner + Design | Raw code, sale type and instrument kept on every sale |
+| 2026-12-24 | Report sales sheet shows the market's last 24 months only (all sales stay in the DB) | Design | ~930k rows would exceed a usable sheet |

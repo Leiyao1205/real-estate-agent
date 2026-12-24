@@ -40,7 +40,8 @@ agent fetch-oahu                       # download City tables (about 6 min), nor
 agent fetch-worcester                  # MassGIS parcels for Worcester + 9 towns (about 2 min)
 agent daily --market oahu              # screen + scores + report + data quality + verification sample + backup
 agent daily --market worcester
-agent import sales my_sales.csv        # tmk,sale_date,price,deed_ref (sales are not in the open data)
+agent import-city-sales data\raw\oahu\city_sales\Sales_2026-12-24.txt   # City sales file from the records request (about 30 s)
+agent import sales my_sales.csv        # tmk,sale_date,price,deed_ref (any other sales you find)
 agent import listings my_listings.csv  # tmk or address,price,days_on_market,status,url,notes
 agent decide 48 investigate --reason "drive by Saturday"
 agent import-decisions reports\2026-12-20\daily.xlsx

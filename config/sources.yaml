@@ -89,6 +89,15 @@ sources:
     access: agent fetch-worcester
     approved: true
     verified_on: 2026-12-23
+  city_sales_oahu:
+    name: City & County of Honolulu, Dept. of Budget and Fiscal Services, Real Property Assessment sales file (records request)
+    url: records request reply received 2026-12-24 (Sales.txt with the 'SALES DATA LAYOUT' sheet)
+    terms: Provided to the owner by the City in response to a records request. Kept in the private repo's data folder only;
+      not redistributed. Covers sales recorded 1984 to May 2026.
+    cost_per_call: 0
+    access: agent import-city-sales <file>
+    approved: true
+    verified_on: 2026-12-24
   rentcast:
     name: RentCast API (property records, sale listings)
     url: https://api.rentcast.io/v1

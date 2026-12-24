@@ -78,7 +78,21 @@ Earlier fix: OWNDAT addr* fields are the owner's mailing address, not the site; 
   whose TY2026 assessment predates the building.
 - Oahu rescreen: 103 shortlist parcels now have an asking price in range; 21 flagged outside range.
 
+### 2026-12-24: City sales file (records request)
+
+- The City's reply: Sales.txt (2,123,507 rows, fixed width, 50 bytes) plus the Dept. of Finance layout sheet.
+  Layout written up in docs/city_sales_layout.md. Importer: `agent import-city-sales <file>`.
+- Price is in the file for 998,665 rows; the rest are deeds with no price. Sales run 1984 to 16 Nov 2026.
+- Loaded 930,918 priced sales on 266k current Oahu parcels. Skipped: 25,125 rows the City marks duplicate (99),
+  64,982 rows on parcels no longer in the City tables (retired or consolidated), 21 malformed rows.
+- Arm's length follows the City's validity code: 320,326 valid, 350,503 not, 260,089 never coded.
+  Since 1 Jan 2024: 15,649 valid sales. 2025 valid land-and-building medians: single family $1.24M (1,673),
+  condo $565k (3,199), close to published island medians.
+- Each parcel also gets its last recorded transfer date (any deed, priced or not): 316,932 parcels.
+- Rescreened Oahu: long ownership now measured from real sale dates. Verification sample adds a last-sale column.
+
 Pending:
+- Owner check of last sale on the new verification sample (qPublic Sales section, viewed manually)
 - Data gaps, in owner's order: closed sales, asking prices and listing status, comps, condition and
   renovation estimates, buyer preferences. Source investigation runs in a separate thread.
 - Phase 3: comps, ARV, renovation model, MAO, investment score inputs
@@ -87,6 +101,7 @@ Pending:
 
 - Open-data assessments are TY2026; official pages already show TY2027.
 - Condo unit addresses are not in the open data.
+- City sales: codes with a letter suffix (7B, 0A...) are not in the layout; the number decides. Leasehold and lease-fee sales must not be used as fee-simple comps (sale_type column).
 - Zoning (SEPARATIONS) is old; property type confidence is medium.
 - Tenure is inferred from owner types; confidence medium.
 - The signal count is a sort key, not a validated score.
