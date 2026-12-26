@@ -49,6 +49,27 @@ def classify_validity(code: str) -> tuple[int | None, str]:
     return None, f"unrecognized City validity code {code}"
 
 
+def resolve_duplicate_records(conn: sqlite3.Connection, days: int = 90) -> int:
+    """The City often records one sale twice: once with a validity code and once as an uncoded CV/HX history row
+    (same price, dates a few days apart). The uncoded copy takes the coded row's verdict."""
+    n = 0
+    rows = conn.execute(
+        "SELECT u.transaction_id, c.arms_length, c.validity_code, c.sale_date FROM transactions u "
+        "JOIN transactions c ON c.property_id = u.property_id AND c.price = u.price AND c.transaction_id != u.transaction_id "
+        "AND c.arms_length IS NOT NULL AND ABS(julianday(c.sale_date) - julianday(u.sale_date)) <= ? "
+        "WHERE u.arms_length IS NULL "
+        "ORDER BY u.transaction_id, ABS(julianday(c.sale_date) - julianday(u.sale_date))", (days,)).fetchall()
+    seen = set()
+    for tid, flag, code, d in rows:
+        if tid in seen:
+            continue
+        seen.add(tid)
+        conn.execute("UPDATE transactions SET arms_length=?, arms_length_reason=? WHERE transaction_id=?",
+                     (flag, f"City: same sale also recorded {d} with code {code}", tid))
+        n += 1
+    return n
+
+
 def reclassify(conn: sqlite3.Connection) -> dict[str, int]:
     """Re-apply the code table to sales already loaded from the City file (after a code-table change)."""
     stats: dict[str, int] = defaultdict(int)
@@ -63,6 +84,7 @@ def reclassify(conn: sqlite3.Connection) -> dict[str, int]:
             conn.execute("UPDATE transactions SET arms_length=?, arms_length_reason=? WHERE transaction_id=?",
                          (flag, reason, tid))
             stats["changed" if flag != old else "unchanged"] += 1
+        stats["uncoded_copies_of_coded_sales"] = resolve_duplicate_records(conn)
     return dict(stats)
 
 
@@ -134,5 +156,6 @@ def ingest(conn: sqlite3.Connection, path: Path, source_id: str, src: dict[str, 
         for pid, d in last_transfer.items():
             if store.observe(conn, pid, "last_transfer_date", d, "verified", record_id):
                 stats["transfer_dates"] += 1
+        stats["uncoded_copies_of_coded_sales"] = resolve_duplicate_records(conn)
         conn.execute("UPDATE source_records SET row_count=? WHERE record_id=?", (stats["lines"], record_id))
     return dict(stats)

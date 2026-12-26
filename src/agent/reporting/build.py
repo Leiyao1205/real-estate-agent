@@ -80,6 +80,8 @@ def _cand_table(c: pd.DataFrame) -> pd.DataFrame:
         "TMK": g("tmk_display").fillna(c["parcel_id"]),
         "Address": [a if isinstance(a, str) and a else (f"{pa} (exact address not in open data; check the official page)"
                     if isinstance(pa, str) and pa else "UNKNOWN") for a, pa in zip(c["address"], g("project_address"))],
+        "Address confirmed": ["yes" if isinstance(a, str) and a and s != "ambiguous" else "no"
+                              for a, s in zip(c["address"], g("address_source"))],
         "Submarket": g("submarket"),
         "Realtor neighborhood": g("neighborhood"),
         "Type": g("property_type"),
@@ -149,7 +151,10 @@ def build(conn: sqlite3.Connection, out_dir: Path, market_name: str, top_n: int 
         merged["research_priority"] = None
     passed = merged[merged["passed"] == 1].copy()
     passed["_rp"] = pd.to_numeric(passed["research_priority"], errors="coerce").fillna(-1)
-    passed = passed.sort_values(["_rp", "signal_count", "property_id"], ascending=[False, False, True])
+    # A lead needs a confirmed address: parcels without one sort after every addressed parcel.
+    src_col = passed["address_source"] if "address_source" in passed.columns else pd.Series([None] * len(passed), index=passed.index)
+    passed["_addr"] = (passed["address"].notna() & (src_col != "ambiguous")).astype(int)
+    passed = passed.sort_values(["_addr", "_rp", "signal_count", "property_id"], ascending=[False, False, False, True])
     n_passed = len(passed)
     full_csv = folder / "candidates_all.csv"
     _cand_table(passed).drop(columns=["Decision", "Decision reason"]).to_csv(full_csv, index=False)

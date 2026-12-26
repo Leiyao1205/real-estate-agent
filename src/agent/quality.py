@@ -142,14 +142,17 @@ def write_sample(conn: sqlite3.Connection, path: Path, n: int = 20, seed: int | 
                        "WHERE p.market_id=?", (market_id,)).fetchone()[0]
     ids = [r[0] for r in conn.execute(
         "SELECT s.property_id FROM screen_results s JOIN properties p USING(property_id) "
-        "WHERE s.run_id=? AND s.passed=1 AND COALESCE(s.category, 'shortlist')='shortlist' AND p.is_demo=0 AND p.market_id=?", (run, market_id))]
+        "WHERE s.run_id=? AND s.passed=1 AND COALESCE(s.category, 'shortlist')='shortlist' AND p.is_demo=0 AND p.market_id=? "
+        # parcels without a confirmed address cannot be looked up reliably, so they are not sampled
+        "AND p.address IS NOT NULL AND NOT EXISTS (SELECT 1 FROM current_facts f WHERE f.property_id=p.property_id "
+        "AND f.field='address_source' AND f.value='ambiguous')", (run, market_id))]
     rng = random.Random(seed)
     chosen = rng.sample(ids, min(n, len(ids)))
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["property_id", "tmk", "official_page", "our_address", "our_owner", "our_assessed_land",
-                    "our_assessed_building", "our_tenure", "our_tax_year", "our_last_sale"] + [f"{f}_matches (Y/N)" for f in CHECK_FIELDS] + ["notes"])
+                    "our_assessed_building", "our_tenure", "our_tax_year", "our_last_sale", "our_last_recorded_transfer"] + [f"{f}_matches (Y/N)" for f in CHECK_FIELDS] + ["notes"])
         for pid in chosen:
             p = conn.execute("SELECT parcel_id, address FROM properties WHERE property_id=?", (pid,)).fetchone()
             rows = list(conn.execute(
@@ -161,12 +164,16 @@ def write_sample(conn: sqlite3.Connection, path: Path, n: int = 20, seed: int | 
                 owners = "; ".join(json.loads(owners))
             addr = p["address"] or (f"{f['project_address']} (exact address not in open data; read it on the official page)"
                                     if f.get("project_address") else "UNKNOWN")
-            sale = conn.execute("SELECT sale_date, price, arms_length FROM transactions WHERE property_id=? "
-                                "ORDER BY sale_date DESC, price DESC LIMIT 1", (pid,)).fetchone()
-            last = (f"{sale['sale_date']} ${sale['price']:,.0f}" if sale else "none on file")
+            pf = conn.execute("SELECT last_sale_date, last_sale_price, last_sale_arms_length FROM property_price_fields "
+                              "WHERE property_id=?", (pid,)).fetchone()
+            last = (f"{pf['last_sale_date']} ${pf['last_sale_price']:,.0f} ({pf['last_sale_arms_length']})"
+                    if pf and pf["last_sale_date"] else "no market sale on file")
+            tr = conn.execute("SELECT sale_date, price, arms_length_reason FROM transactions WHERE property_id=? "
+                              "ORDER BY sale_date DESC, price DESC LIMIT 1", (pid,)).fetchone()
+            transfer = f"{tr['sale_date']} ${tr['price']:,.0f} - {tr['arms_length_reason']}" if tr else "none on file"
             w.writerow([pid, f.get("tmk_display"), (QPUB.format(parid=p["parcel_id"]) if market_id == "oahu" else "town assessor's online database (search by address)"), addr,
                         owners, f.get("assessed_land"), f.get("assessed_building"),
-                        f.get("tenure") or "UNKNOWN", year, last] + [""] * (len(CHECK_FIELDS) + 1))
+                        f.get("tenure") or "UNKNOWN", year, last, transfer] + [""] * (len(CHECK_FIELDS) + 1))
     return path
 
 

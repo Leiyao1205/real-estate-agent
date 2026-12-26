@@ -50,7 +50,7 @@ def test_massgis_ingest_types_sales_and_screens(conn, cfg, tmp_path):
     sales = dict(conn.execute("SELECT property_id, arms_length FROM transactions").fetchall())
     assert sales == {by["348-01_016_0010A"]: None, by["271-03_1"]: 0, by["348-05_1"]: None}
     pf = conn.execute("SELECT * FROM property_price_fields WHERE property_id=?", (by["348-01_016_0010A"],)).fetchone()
-    assert pf["last_sale_price"] == 380000 and pf["last_sale_arms_length"] == "unknown"
+    assert pf["last_sale_price"] == 380000 and pf["last_sale_arms_length"] == "unknown (validity not coded)"
     assert pf["current_asking_price"] is None and pf["total_assessed_value"] == 368500
     h = store.facts(conn, by["348-05_1"])  # page 'Improvements' = building + extra features
     assert float(h["assessed_building"]["value"]) == 1044400

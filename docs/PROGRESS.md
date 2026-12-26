@@ -94,8 +94,19 @@ Earlier fix: OWNDAT addr* fields are the owner's mailing address, not the site; 
   Now 320,326 valid, 344,097 not, 266,495 unknown.
 - Rescreened Oahu: long ownership now measured from real sale dates. Verification sample adds a last-sale column.
 
+### 2026-12-26: owner's last-sale check
+
+- Owner's 20-home check: address, owner, land, building, tenure 19/19; last sale 18/19; 1 parcel skipped (no
+  confirmed address). The check file had shown the latest deed of any kind, so token deeds ($1, $100, $1,000
+  quitclaims) appeared as "last sale". Reports already skipped deeds marked non-market; the check file now shows
+  the same last market sale as the reports, plus the latest recorded transfer separately for context.
+- The City often records one sale twice: a coded row and an uncoded CV/HX copy (same price, days apart). The
+  uncoded copy now takes the coded row's verdict (121,104 copies), so it can no longer pass as an unknown sale.
+- Last-sale label says when the sale was leasehold or lease fee (not a fee-simple price).
+- Parcels without a confirmed address are not sampled and sort after addressed parcels in the workbook
+  (column "Address confirmed"); they stay in candidates_all.csv.
+
 Pending:
-- Owner check of last sale on the new verification sample (qPublic Sales section, viewed manually)
 - Data gaps, in owner's order: closed sales, asking prices and listing status, comps, condition and
   renovation estimates, buyer preferences. Source investigation runs in a separate thread.
 - Phase 3: comps, ARV, renovation model, MAO, investment score inputs

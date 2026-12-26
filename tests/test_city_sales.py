@@ -32,3 +32,26 @@ def test_validity_codes():
 def test_rejects_other_islands_and_junk():
     assert parse_line("211001001000021-JUL-00 2           D 7            ") is None
     assert parse_line("garbage") is None
+
+
+def test_ingest_resolves_uncoded_copies_and_nominal(conn, tmp_path):
+    from agent.collectors import city_sales
+    from agent.db import store
+    pass  # conftest creates the markets
+    pid = store.upsert_property(conn, "oahu", "980550230000", "98-1587 KAAHUMANU ST", "98-1587 kaahumanu st")
+    f = tmp_path / "Sales.txt"
+    f.write_text("\r\n".join([
+        "198055023000031-MAR-15   0000001000D 4            ",
+        "198055023000011-MAR-15   0000171000D 2            ",
+        "198055023000027-AUG-93   0000275000D CV           ",
+        "198055023000001-AUG-93 2 0000275000D 7            ",
+        "198055023000031-OCT-90   0000065000D CV           ",
+    ]) + "\r\n", encoding="latin-1")
+    st = city_sales.ingest(conn, f, "city_sales_oahu", {"name": "test", "approved": True})
+    assert st["sales_loaded"] == 5 and st["uncoded_copies_of_coded_sales"] == 1
+    rows = {r["sale_date"]: r["arms_length"] for r in conn.execute(
+        "SELECT sale_date, arms_length FROM transactions WHERE property_id=?", (pid,))}
+    assert rows == {"2015-03-31": 0, "2015-03-11": 0, "1993-08-27": 0, "1993-08-01": 0, "1990-10-31": None}
+    pf = conn.execute("SELECT last_sale_date, last_sale_price, last_sale_arms_length FROM property_price_fields "
+                      "WHERE property_id=?", (pid,)).fetchone()
+    assert (pf[0], pf[1], pf[2]) == ("1990-10-31", 65000.0, "unknown (validity not coded)")
